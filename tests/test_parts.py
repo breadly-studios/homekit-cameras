@@ -150,6 +150,9 @@ def test_logs_hide_tokens() -> None:
     text = redact(" ".join(live()) + " rtsps://192.0.2.1:7441/token?enableSrtp: error")
     assert "token" not in text
     assert "rtsp://127.0.0.1:1/<hidden>" in text
+    talk = redact("-f rtp rtp://192.0.2.7:7004 udp://192.0.2.7:7004: refused")
+    assert talk == "-f rtp rtp://<hidden> udp://<hidden> refused"
+    assert redact("srtp://192.0.2.8:5000") == "srtp://192.0.2.8:5000"
 
 
 def box(kind: bytes, body: bytes = b"") -> bytes:
@@ -181,7 +184,7 @@ def test_registry_keeps_numbers(tmp_path: Path) -> None:
     registry.forget("b")
 
     registry = Registry(path)
-    assert not registry.cameras["b"].present
+    assert not registry.known["b"].present
     third = registry.remember("c", "Gate", "G5", "CC", False)
     assert len({first.aid, second.aid, third.aid}) == 3
     back = registry.remember("b", "Front Door", "G4 Doorbell", "BB", False)
@@ -401,7 +404,7 @@ def test_a_damaged_file_is_replaced_by_its_copy(tmp_path: Path) -> None:
     path = tmp_path / "cameras.json"
     known = Registry(path).remember("a", "Yard", "G5", "AA", False)
     path.write_text('{"cameras": {"a"')
-    assert Registry(path).cameras == {"a": known}
+    assert Registry(path).known == {"a": known}
     assert (tmp_path / "cameras.json.damaged").exists()
     assert path.stat().st_mode & 0o777 == 0o600
 
@@ -415,7 +418,7 @@ def test_a_missing_file_does_not_make_a_new_bridge(tmp_path: Path) -> None:
     path = tmp_path / "cameras.json"
     known = Registry(path).remember("a", "Yard", "G5", "AA", False)
     path.unlink()
-    assert Registry(path).cameras == {"a": known}
+    assert Registry(path).known == {"a": known}
     assert path.exists()
 
 
@@ -425,7 +428,7 @@ def test_an_older_version_can_read_the_cameras(tmp_path: Path) -> None:
     data = json.loads(path.read_text())
     data["cameras"]["a"]["later"] = 1
     path.write_text(json.dumps(data))
-    assert Registry(path).cameras == {"a": known}
+    assert Registry(path).known == {"a": known}
     assert not (tmp_path / "cameras.json.damaged").exists()
 
 
@@ -442,7 +445,7 @@ def test_a_full_disk_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyP
         registry.remember("b", "Door", "G5", "BB", False)
     with pytest.raises(OSError, match="No space"):
         registry.forget("a")
-    assert registry.cameras == {"a": known} == Registry(path).cameras
+    assert registry.known == {"a": known} == Registry(path).known
 
 
 def test_a_kill_while_writing_never_damages_a_file(tmp_path: Path) -> None:
@@ -559,7 +562,7 @@ def test_settings_reach_known_cameras_at_the_start(tmp_path: Path) -> None:
         await task
 
     run(main, 20)
-    assert not Registry(tmp_path / "cameras.json").cameras["a"].present
+    assert not Registry(tmp_path / "cameras.json").known["a"].present
 
 
 KEY = bytes(range(30))

@@ -90,11 +90,13 @@ path `docker-compose.yml`, and set the variables.
 | `STATUS_PORT` | no | `8583` | TCP port of the status page |
 | `HOMEKIT_NAME` | no | `Cameras` | Name of the bridge, at most 56 characters |
 | `HOMEKIT_ADDRESS` | no | automatic | LAN address of the server, if the wrong one is picked; must be one of its own |
-| `EXCLUDE_CAMERAS` | no | | Names or ids to leave out, separated by commas |
+| `EXCLUDE_CAMERAS` | no | | Names or ids of cameras and lights to leave out, separated by commas |
 | `DOORBELL_CAMERAS` | no | | Names or ids of doorbells that are not recognised |
 | `CREATE_STREAMS` | no | `true` | Turn on RTSPS on the cameras, see below |
 | `STREAM_QUALITIES` | no | `high,medium,low` | Streams to use |
 | `HOMEKIT_RECORDING` | no | `false` | Let Apple Home record too, see below |
+| `TWO_WAY_TALK` | no | `false` | Talk through cameras that have a speaker, see below |
+| `LIGHTS` | no | `false` | Offer flood lights in Apple Home, see below |
 | `LOW_CPU` | no | `false` | Save CPU at the cost of the picture, see below |
 | `INSTANT_START` | no | `false` | Keep the camera streams open, so that views start sooner, see below |
 | `MAX_BITRATE_KBPS` | no | `8000` | Highest bit rate of converted video at home, 500 to 20000 |
@@ -106,7 +108,8 @@ path `docker-compose.yml`, and set the variables.
 | `GIT_COMMIT` | no | | Commit to show as the version; leave it out with Portainer |
 
 The app changes one setting on your cameras: it turns on their RTSPS streams.
-To do that yourself in Protect, set `CREATE_STREAMS=false`.
+To do that yourself in Protect, set `CREATE_STREAMS=false`. With `LIGHTS=true` it
+also switches lights, when Apple Home asks for it.
 
 ## Pair
 
@@ -132,11 +135,13 @@ commands are under Before you start:
 | `5353` | UDP multicast | Discovery |
 | `HOMEKIT_PORT` | TCP | Apple Home |
 | `32768-60999` | TCP | Only with `HOMEKIT_RECORDING=true`; HAP-python picks a free port per camera |
-| any | UDP | Reports from phones during a live view |
+| any | UDP | Reports from phones during a live view, and their voice with `TWO_WAY_TALK=true` |
 | `STATUS_PORT` | TCP | Status page |
 
 The app connects to the console on 443 and 7441 (TCP). Live video goes from
-the server straight to the phone or home hub (UDP). If phones and cameras are
+the server straight to the phone or home hub (UDP). With `TWO_WAY_TALK=true` the
+server also sends sound to the cameras (UDP), to the address and port that the
+console names, usually port 7004. If phones and cameras are
 in different VLANs, multicast DNS must be repeated between them.
 
 ## Picture quality and CPU
@@ -231,6 +236,45 @@ cameras, motion sensors and doorbells with their numbers, on which rooms and
 automations depend. The app raises its configuration number, which tells Apple
 Home to look again.
 
+## Two-way talk
+
+With `TWO_WAY_TALK=true` a live view in the Home app has a talk button for every
+camera with a speaker. The status page shows under Talk which cameras have one.
+
+- If the button is missing after you change the setting, close the Home app and
+  open it again. The pairing stays, and so do all rooms and automations.
+- One phone at a time can talk through a camera. Another one gets its turn after
+  two seconds of silence.
+- The app opens the camera's speaker only when somebody talks, and lets it go
+  after ten seconds of silence. If someone already talks through the camera in
+  the Protect app, the status page says that it is busy.
+- Trouble with talking never ends the live view.
+- If `UNVR_API_KEY` is refused for this, the status page shows it under Last
+  error.
+
+This was tested with a simulated console only. How loud it is, how long the delay
+is and whether you hear an echo depends on the camera.
+
+## Lights
+
+The status page lists the flood lights that the console knows. With `LIGHTS=true`
+each one is a light in Apple Home, which can be switched and dimmed. UniFi lights
+have six levels, so Apple Home may show 50 % after you ask for 45 %.
+
+- Switching a light off does not change its settings in Protect. When it turns on
+  for motion, Apple Home shows it as on, and it may turn on again by itself.
+- The flood light in a camera is a light of its own named after the camera, like
+  `Driveway Light`. It can be switched, but not dimmed.
+- **Look at the list before you set `LIGHTS=true`.** Ubiquiti's description does not
+  say clearly which cameras report a flood light. If the list shows a light that
+  does not exist, add its name to `EXCLUDE_CAMERAS`.
+- A light that is gone from Protect disappears from Apple Home after 24 hours.
+  `EXCLUDE_CAMERAS` removes it at once.
+
+You can turn both settings on and off at any time. The numbers of the cameras and
+their services, on which rooms and automations depend, stay the same. A light gets
+its old number back, but Apple Home forgets its room while it is off.
+
 ## Health
 
 The status page shows the version of the app at the bottom, and the log shows
@@ -267,7 +311,11 @@ hours, so that a console problem does not cost you its room and automations.
   opened by address or by a name that exists only at home.
 - The container runs without root rights, on a read-only file system.
 - HomeKit pairing (SRP-3072, X25519, Ed25519) is fixed by Apple's protocol, so it
-  cannot be made quantum-safe yet.
+  cannot be made quantum-safe yet. Live video and the voice from a phone are
+  encrypted with AES-128 (SRTP), which HomeKit prescribes as well.
+- With `TWO_WAY_TALK=true` the voice goes from the server to the camera without
+  encryption, because UniFi's API offers none for this. Someone who can listen in
+  on the network between them can hear it.
 
 ## Update, back up, start over
 
@@ -275,7 +323,7 @@ Every deploy builds the image again, so there is nothing to pull. Each version
 leaves its image on the server. To free the space, remove the unused ones in
 Portainer under Images.
 
-Pairing and the camera list are in `${DATA_DIR}/homekit-cameras`, so updates
+Pairing and the lists of cameras and lights are in `${DATA_DIR}/homekit-cameras`, so updates
 keep them. Back up that folder and keep it private, as it holds the pairing
 keys.
 
@@ -294,9 +342,11 @@ its copy.
 | A tile is dark for some seconds after a live view | See A dark tile below |
 | `HOMEKIT_ADDRESS is` ... in the log, and the app does not start | The server does not have that address; correct it or leave it empty |
 | The bridge does not show up in Home | Check UDP 5353, and `HOMEKIT_ADDRESS` if the page shows the wrong address |
-| `is damaged or missing` in the log | The file had no good copy; restore the data folder from a backup |
+| `is damaged or missing` in the log | The file had no good copy; restore the data folder from a backup. With `lights.json` only the lights are missing until then |
 | `address already in use` in the log | Set another `HOMEKIT_PORT` or `STATUS_PORT` |
 | Recording stays off | Choose Stream & Allow Recording for the camera in the Home app |
+| No talk button | See Two-way talk; the column Talk must say Ready |
+| `Talk: ` ... under Last error | The live view is not affected. For `someone else uses this`, end the talk in the Protect app |
 | A doorbell is only a camera | Add its name to `DOORBELL_CAMERAS` |
 
 ### A dark tile

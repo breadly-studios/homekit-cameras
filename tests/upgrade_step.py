@@ -1,6 +1,6 @@
 """One step of tests/upgrade_check.sh: use a paired bridge with one app version.
 
-Usage: upgrade_step.py <folder> <label> <recording on|off>
+Usage: upgrade_step.py <folder> <label> <recording on|off> <talk and lights on|off>
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import controller as home
@@ -32,7 +33,7 @@ def numbers(cameras: dict[str, home.Accessory]) -> dict[str, int]:
     return found
 
 
-async def main(folder: Path, label: str, recording: bool) -> None:
+async def main(folder: Path, label: str, recording: bool, extras: bool) -> None:
     media = Path(os.environ.get("TEST_MEDIA_DIR") or folder / "media")
     media.mkdir(exist_ok=True)
     fake = FakeProtect(media)
@@ -40,6 +41,8 @@ async def main(folder: Path, label: str, recording: bool) -> None:
     data, identity_file, before_file = folder / "data", folder / "identity", folder / "numbers"
     data.mkdir(exist_ok=True)
     config = make_config(fake, data, recording=recording)
+    if extras:
+        config = replace(config, talk=True, lights=True)
     async with running(fake, config) as app:
         await until(lambda: streams_known(app), 60)
         first = not identity_file.exists()
@@ -51,13 +54,16 @@ async def main(folder: Path, label: str, recording: bool) -> None:
         cameras = await phone.accessories()
         yard, door = cameras["Test Yard"], cameras["Test Door"]
 
+        light = next(iter(fake.lights.values())).name
+        assert yard.has(home.SPEAKER) == door.has(home.SPEAKER) == (light in cameras) == extras
         now = numbers(cameras)
         moved = "first run"
         if not first:
             before = json.loads(before_file.read_text())
             changed = [k for k in before.keys() & now.keys() if before[k] != now[k]]
             assert not changed, changed
-            assert {k for k in before if "/" not in k} == {k for k in now if "/" not in k}
+            names = [{k for k in x if "/" not in k and k != light} for x in (before, now)]
+            assert names[0] == names[1]
             # A number never gets another meaning.
             meaning = {
                 (k.split("/")[0], v): k.split("/")[-1] for k, v in before.items() if "/" in k
@@ -76,6 +82,8 @@ async def main(folder: Path, label: str, recording: bool) -> None:
                 door, address="127.0.0.1", video_port=ports[0], audio_port=ports[1], keys=keys
             )
             frames = await watching
+            if extras:
+                await live.say(1)
             await live.stop()
         motion = yard.find(home.MOTION, home.DETECTED)
         await phone.client.subscribe(yard.aid, motion)
@@ -88,7 +96,8 @@ async def main(folder: Path, label: str, recording: bool) -> None:
                 await phone.enable_recording(yard, (1920, 1080, 30))
             video = app.app._videos[next(iter(fake.cameras))]
             await until(lambda: video.buffer.filled, 40)
-            recorded = f"{(await phone.record(yard, 5)).kinds.count('mediaFragment')} fragments"
+            pulled = await phone.record(yard, 5, fragments=1)
+            recorded = f"{pulled.kinds.count('mediaFragment')} fragments"
             assert not recorded.startswith("0")
         await phone.close()
     await fake.stop()
@@ -100,4 +109,4 @@ async def main(folder: Path, label: str, recording: bool) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "on"))
+    asyncio.run(main(Path(sys.argv[1]), sys.argv[2], *(x == "on" for x in sys.argv[3:5])))

@@ -169,6 +169,8 @@ STREAMING, ENDPOINTS, SELECTED = "110", "118", "117"
 STATUS = "120"
 RECORDING, ACTIVE, SELECTED_RECORDING = "204", "B0", "209"
 RECORDING_AUDIO = "226"
+SPEAKER, MUTE = "113", "11A"
+LIGHT, ON, BRIGHTNESS = "43", "25", "8"
 TRANSPORT, SETUP_TRANSPORT = "129", "131"
 
 
@@ -270,7 +272,10 @@ class Controller:
         )
         selected = accessory.find(STREAMING, SELECTED)
         await self.client.write_characteristic(accessory.aid, selected, _b64(start))
-        return LiveSession(self, accessory, session)
+        live = LiveSession(self, accessory, session)
+        port = tlv.decode(answer[b"\x03"])[b"\x04"]
+        live.talk_port, live.talk_key = struct.unpack("<H", port)[0], audio_key
+        return live
 
     async def write(self, accessory: Accessory, service: str, char: str, value: Any) -> None:
         await self.client.write_characteristic(accessory.aid, accessory.find(service, char), value)
@@ -327,6 +332,23 @@ class LiveSession:
         self._controller = controller
         self._accessory = accessory
         self._session = session
+        # Where the accessory takes the voice of the phone, and its key.
+        self.talk_port = 0
+        self.talk_key = b""
+
+    async def say(self, seconds: float, tone: int = 440) -> None:
+        """Talk like a phone. Here the voice is a tone."""
+        key = _b64(self.talk_key)
+        process = await asyncio.create_subprocess_exec(
+            *("ffmpeg", "-hide_banner", "-loglevel", "error", "-re"),
+            *("-f", "lavfi", "-i", f"sine=frequency={tone}:sample_rate=24000"),
+            *("-t", str(seconds), "-c:a", "libopus", "-b:a", "24k", "-frame_duration", "20"),
+            *("-srtp_out_suite", "AES_CM_128_HMAC_SHA1_80", "-srtp_out_params", key),
+            *("-f", "rtp", f"srtp://127.0.0.1:{self.talk_port}"),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+        )
+        assert await process.wait() == 0
 
     async def reconfigure(self, size: tuple[int, int, int], max_kbps: int) -> None:
         """Ask for another size and bit rate, with the fields that iOS sends."""

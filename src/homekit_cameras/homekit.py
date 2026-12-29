@@ -28,8 +28,10 @@ from pyhap.hksv_recording import AudioSampleRate, SelectedRecordingConfiguration
 from . import statefile
 from .config import Config
 from .ffmpeg import FfmpegError, LiveRequest, RecordingRequest, SrtpTarget
+from .lights import LightAccessory, Write
 from .live import LiveView, Wish
 from .registry import Known
+from .talk import NotHeard, Receiver, Talk
 from .video import PREBUFFER_SECONDS, CameraVideo
 from .whereabouts import Whereabouts, network_of
 
@@ -214,6 +216,7 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         self._views: dict[Any, _Session] = {}
         # Set once a view has started, or failed to.
         self._starting: dict[Any, asyncio.Event] = {}
+        self._talk: Talk | None = None
         super().__init__(options, driver, known.name, aid=known.aid)
         self.set_info_service(
             manufacturer="Ubiquiti",
@@ -243,6 +246,34 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         self._skip_numbers("DataStreamTransportManagement", 0)
         return sensor.get_characteristic("MotionDetected")
 
+    def offer_talk(self, talk: Talk) -> None:
+        """Let phones talk through this camera.
+
+        HAP-python's own option would put the speaker in the middle, and the
+        numbers of all services after it would move. So it comes last, and
+        always after the place of a doorbell.
+        """
+        if self._talk is not None:
+            return
+        self._talk = talk
+        if self._ring is None:
+            self._skip_numbers("Doorbell", 0)
+        self.add_preload_service("Speaker").configure_char("Mute", value=False)
+        self.support_talkback = True
+
+    @property
+    def offers_talk(self) -> bool:
+        return self._talk is not None
+
+    def create_talkback_receiver(
+        self, session_id: Any, srtp_key_and_salt: bytes, is_ipv6: bool, controller_address: str
+    ) -> Receiver:
+        def hear(payload: bytes) -> None:
+            if self._talk is not None:
+                self._talk.hear(session_id, payload)
+
+        return Receiver(self.stream_address, controller_address, srtp_key_and_salt, hear)
+
     def _skip_numbers(self, service: str, optional: int) -> None:
         required = self.driver.loader.get_service(service).characteristics
         self.iid_manager.counter += 1 + len(required) + optional
@@ -270,7 +301,7 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         """Prepare a view, and drop the oldest ones that never started."""
         waiting = [k for k in self.sessions if k not in self._views and k not in self._starting]
         for session_id in waiting[: max(0, len(waiting) + 1 - MAX_PREPARED)]:
-            del self.sessions[session_id]
+            self._close_talkback(self.sessions.pop(session_id))
         return str(super().set_endpoints(value, stream_idx))
 
     async def start_stream(self, session_info: dict[str, Any], config: dict[str, Any]) -> bool:
@@ -285,6 +316,9 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         try:
             return await self._start_view(session_id, config)
         finally:
+            if not session_info.get("audio_backchannel"):
+                # HAP-python starts it next. This view was prepared without one.
+                session_info["audio_backchannel"] = NotHeard()
             del self._starting[session_id]
             started.set()
 
@@ -349,12 +383,17 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         info = self.sessions.pop(session_id, None)
         await self.stop_stream({"id": session_id})
         if info is not None:
+            self._close_talkback(info)
             self.set_streaming_available(info["stream_idx"])
 
     async def stop(self) -> None:
         await super().stop()
         for session_id in {*self._starting, *self._views}:
             await self.stop_stream({"id": session_id})
+        for info in self.sessions.values():
+            self._close_talkback(info)
+        if self._talk is not None:
+            await self._talk.stop()
 
     async def _watch_viewer(self, session_id: Any, target: SrtpTarget, view: LiveView) -> None:
         # HAP-python tells the phone to send its reports to this port.
@@ -540,6 +579,7 @@ class HomeKit:
         nearby = network_of(address)
         self._whereabouts = Whereabouts(config.home_hubs, config.home_networks or (nearby,))
         self.accessories: dict[str, CameraAccessory] = {}
+        self.lights: dict[str, LightAccessory] = {}
         self._started = False
 
     def keep_copy(self) -> None:
@@ -594,6 +634,24 @@ class HomeKit:
         if accessory is not None:
             del self._bridge.accessories[accessory.aid]
             await accessory.stop()
+            self._driver.config_changed()
+
+    def offer_talk(self, camera_id: str, talk: Talk) -> None:
+        """Let phones talk through a camera that is offered already."""
+        self.accessories[camera_id].offer_talk(talk)
+        if self._started:
+            self._driver.config_changed()
+
+    def add_light(self, light_id: str, known: Known, write: Write) -> None:
+        """Offer a light."""
+        light = self.lights[light_id] = LightAccessory(self._driver, known, write)
+        self._bridge.add_accessory(light)
+        if self._started:
+            self._driver.config_changed()
+
+    def remove_light(self, light_id: str) -> None:
+        if (light := self.lights.pop(light_id, None)) is not None:
+            del self._bridge.accessories[light.aid]
             self._driver.config_changed()
 
     async def start(self) -> None:

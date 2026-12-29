@@ -40,6 +40,9 @@ class Config:
     low_cpu: bool = False
     # Keep every camera's stream open, so that views start at once.
     instant_start: bool = False
+    # Offer these in Apple Home.
+    talk: bool = False
+    lights: bool = False
     max_kbps: int = 8000
     # Zero keeps to what Apple Home asks for.
     remote_kbps: int = 0
@@ -147,6 +150,8 @@ class Config:
             recording=flag("HOMEKIT_RECORDING", False),
             low_cpu=flag("LOW_CPU", False),
             instant_start=flag("INSTANT_START", False),
+            talk=flag("TWO_WAY_TALK", False),
+            lights=flag("LIGHTS", False),
             max_kbps=number("MAX_BITRATE_KBPS", 8000, 500, 20000),
             remote_kbps=number("REMOTE_BITRATE_KBPS", 0, 0, 20000),
             home_hubs=frozenset(str(ip) for ip in addresses("HOME_HUBS", ipaddress.ip_address)),

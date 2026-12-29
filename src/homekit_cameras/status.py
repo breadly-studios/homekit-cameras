@@ -41,6 +41,16 @@ class CameraRow:
     last_snapshot: SnapshotNote | None = None
     # The first one after a live view, and how many seconds after it that was.
     snapshot_after_view: tuple[float, SnapshotNote] | None = None
+    talk: str = "No speaker"
+
+
+@dataclass
+class LightRow:
+    name: str
+    model: str
+    connected: bool
+    on: bool
+    brightness: int | None
 
 
 @dataclass
@@ -59,6 +69,9 @@ class Status:
     uri: str | None = None
     pin_hidden: bool = False
     app_version: str = ""
+    lights: list[LightRow] = field(default_factory=list)
+    lights_offered: bool = False
+    lights_error: str | None = None
 
     def public(self) -> dict[str, object]:
         data = asdict(self)
@@ -111,6 +124,12 @@ def render(status: Status) -> str:
             " Apple Home asks for. If you have one, set HOME_HUBS to its address.</p>"
         )
     parts.append(f'<h2 class="br-section-title">Cameras</h2>{_table(status.cameras)}')
+    if any(camera.talk == "Off" for camera in status.cameras):
+        parts.append(
+            "<p>You can talk through the cameras that have a speaker."
+            " Set TWO_WAY_TALK to true to turn that on.</p>"
+        )
+    parts.append(_lights(status))
     parts.append(
         f"<footer><small>HomeKit address: {escape(status.homekit_address)}<br>"
         f"App version: {escape(status.app_version)}<br>Breadly Studios ·"
@@ -130,16 +149,41 @@ def _table(cameras: list[CameraRow]) -> str:
         f"<td>{'Yes' if c.motion else 'No'}</td>"
         f"<td>{c.live_views}<br><small>{escape(c.last_view or '')}</small></td>"
         f"<td>{_snapshots(c)}</td>"
-        f"<td>{escape(c.recording)}</td><td>{escape(c.notice or 'None')}</td>"
+        f"<td>{escape(c.recording)}</td><td>{escape(c.talk)}</td>"
+        f"<td>{escape(c.notice or 'None')}</td>"
         f"<td>{escape(c.error or 'None')}</td></tr>"
         for c in cameras
     )
     return (
         '<div class="br-card scroll"><table class="br-table">'
         "<tr><th>Camera<th>State<th>Streams<th>Motion"
-        "<th>Live views<th>Last snapshot<th>Recording<th>Picture quality<th>Last error</tr>"
+        "<th>Live views<th>Last snapshot<th>Recording<th>Talk<th>Picture quality<th>Last error</tr>"
         f"{rows}</table></div>"
     )
+
+
+def _lights(status: Status) -> str:
+    if not status.lights and not (status.lights_offered and status.lights_error):
+        return ""
+    parts = ['<h2 class="br-section-title">Lights</h2>']
+    if status.lights_error:
+        parts.append(f"<p>{look.state('critical', escape(status.lights_error))}</p>")
+    if status.lights and not status.lights_offered:
+        parts.append(
+            "<p>These are not in Apple Home yet. Set LIGHTS to true to switch them from there.</p>"
+        )
+    if status.lights:
+        rows = "".join(
+            f"<tr><td>{escape(x.name)}<br><small>{escape(x.model)}</small></td>"
+            f"<td>{_link(x.connected)}</td><td>{'On' if x.on else 'Off'}</td>"
+            f"<td>{'Fixed' if x.brightness is None else f'{x.brightness} %'}</td></tr>"
+            for x in status.lights
+        )
+        parts.append(
+            '<div class="br-card scroll"><table class="br-table">'
+            f"<tr><th>Light<th>State<th>Switched<th>Brightness</tr>{rows}</table></div>"
+        )
+    return "".join(parts)
 
 
 def _link(connected: bool) -> str:

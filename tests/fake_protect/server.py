@@ -18,7 +18,7 @@ from . import media
 from .media import Clip
 from .rtsp import RtspServer
 
-API_KEY = "test-key-for-the-fake-console"
+API_KEY = "test-key-for-the-fake-console"  # not a secret
 BASE = "/proxy/protect/integration/v1"
 
 
@@ -31,12 +31,16 @@ class FakeCamera:
     state: str = "CONNECTED"
     package_camera: bool = False
     enabled: set[str] = field(default_factory=set)
+    speaker: bool = False
+    flood_light: bool | None = None
 
     def token(self, quality: str) -> str:
         return hashlib.sha256(f"{self.id}/{quality}".encode()).hexdigest()[:16]
 
     def to_api(self) -> dict[str, Any]:
+        flood = {} if self.flood_light is None else {"floodLed": self.flood_light}
         return {
+            "ledSettings": {"isEnabled": True} | flood,
             "id": self.id,
             "modelKey": "camera",
             "state": self.state,
@@ -57,14 +61,42 @@ class FakeCamera:
                 "videoModes": ["default"],
                 "hasMic": True,
                 "hasLedStatus": True,
-                "hasSpeaker": False,
+                "hasSpeaker": self.speaker,
             },
             "hasPackageCamera": self.package_camera,
         }
 
 
+@dataclass
+class FakeLight:
+    id: str
+    name: str
+    state: str = "CONNECTED"
+    on: bool = False
+    level: int = 6
+
+    def to_api(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "modelKey": "light",
+            "state": self.state,
+            "name": self.name,
+            "type": "UP FloodLight",
+            "mac": hashlib.sha256(self.id.encode()).hexdigest()[:12].upper(),
+            "lightModeSettings": {"mode": "motion", "enableAt": "dark"},
+            "lightDeviceSettings": {"isIndicatorEnabled": True, "ledLevel": self.level},
+            "isDark": False,
+            "isLightOn": self.on,
+            "isLightForceEnabled": self.on,
+            "camera": None,
+        }
+
+
 def default_cameras() -> list[FakeCamera]:
-    """A 2K camera with H.264, one with HEVC, and a 1080p doorbell."""
+    """A 2K camera with H.264, one with HEVC, and a 1080p doorbell.
+
+    The first and the last one have a speaker.
+    """
 
     def clips(codec: str, high: tuple[int, int] = (2688, 1512)) -> dict[str, Clip]:
         return {
@@ -74,10 +106,16 @@ def default_cameras() -> list[FakeCamera]:
         }
 
     return [
-        FakeCamera("66d025b301ebc903e8000001", "Test Yard", "UVC G5 Flex", clips("h264")),
+        FakeCamera(
+            "66d025b301ebc903e8000001", "Test Yard", "UVC G5 Flex", clips("h264"), speaker=True
+        ),
         FakeCamera("66d025b301ebc903e8000002", "Test Drive", "UVC G6 Bullet", clips("hevc")),
         FakeCamera(
-            "66d025b301ebc903e8000003", "Test Door", "UVC G4 Doorbell", clips("h264", (1920, 1080))
+            "66d025b301ebc903e8000003",
+            "Test Door",
+            "UVC G4 Doorbell",
+            clips("h264", (1920, 1080)),
+            speaker=True,
         ),
     ]
 
@@ -88,6 +126,12 @@ class FakeProtect:
     def __init__(self, folder: Path, cameras: list[FakeCamera] | None = None) -> None:
         self.folder = folder
         self.cameras = {c.id: c for c in (cameras or default_cameras())}
+        self.lights = {"66d025b301ebc903e8000101": FakeLight("66d025b301ebc903e8000101", "Flood")}
+        # Where the speakers listen, and as what.
+        self.talk = {"url": "rtp://127.0.0.1:9", "codec": "opus", "samplingRate": 24000}
+        self.talk |= {"bitsPerSample": 16}
+        self.talk_busy = False
+        self.refuse_lights = False
         self.host = "127.0.0.1"
         self.port = 0
         self.stream_port = 0
@@ -183,6 +227,24 @@ class FakeProtect:
             self._reply(writer, 200, {"applicationVersion": "7.4.119"})
         elif parts == ["cameras"]:
             self._reply(writer, 200, [c.to_api() for c in self.cameras.values()])
+        elif parts[0] == "lights" and self.refuse_lights:
+            self._reply(writer, 403, {"error": "Forbidden", "name": "FORBIDDEN"})
+        elif parts == ["lights"]:
+            self._reply(writer, 200, [light.to_api() for light in self.lights.values()])
+        elif parts[0] == "lights" and method == "PATCH" and parts[1] in self.lights:
+            light, changes = self.lights[parts[1]], json.loads(body)
+            light.on = changes.get("isLightForceEnabled", light.on)
+            light.level = changes.get("lightDeviceSettings", {}).get("ledLevel", light.level)
+            self._reply(writer, 200, light.to_api())
+            self.push_light(light)
+        elif camera is not None and method == "PATCH" and len(parts) == 2:
+            camera.flood_light = json.loads(body)["ledSettings"]["floodLed"]
+            self._reply(writer, 200, camera.to_api())
+        elif camera is not None and parts[2:] == ["talkback-session"] and method == "POST":
+            if self.talk_busy:
+                self._reply(writer, 409, {"error": "Busy", "name": "CONFLICT"})
+            else:
+                self._reply(writer, 200, self.talk)
         elif camera is not None and parts[2:] == ["rtsps-stream"]:
             if method == "POST" and self.refuse_streams:
                 self._reply(writer, 400, {"error": "Not supported", "name": "BAD_REQUEST"})
@@ -246,6 +308,10 @@ class FakeProtect:
         item = {"id": event_id, "modelKey": "event", "type": kind, "start": start}
         item |= {"device": camera_id, "end": start + 5000 if end else None}
         self.push("events", action, item)
+
+    def push_light(self, light: FakeLight) -> None:
+        item = {"id": light.id, "modelKey": "light", "isLightOn": light.on, "state": light.state}
+        self.push("devices", "update", item | {"lightDeviceSettings": {"ledLevel": light.level}})
 
     def set_state(self, camera_id: str, state: str) -> None:
         self.cameras[camera_id].state = state

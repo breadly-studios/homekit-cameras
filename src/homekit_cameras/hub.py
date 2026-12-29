@@ -7,10 +7,10 @@ import logging
 import random
 import time
 from collections.abc import AsyncIterator, Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .config import Config
-from .protect import Camera, Message, ProtectClient, ProtectError
+from .protect import Camera, Light, Message, ProtectClient, ProtectError, TalkSession
 from .tls import CertificateError, Trust
 from .websocket import WebSocketError
 
@@ -24,6 +24,10 @@ MOTION_TIMEOUT = 300.0
 # Apple Home forgets a camera once a working console has not listed it for this
 # long. Its room and automations are lost then, so do not hurry.
 FORGET_AFTER = 24 * 3600.0
+
+# The console takes a moment to switch a light.
+LIGHT_CHECK = 3.0
+LIGHT_TIMEOUT = 5.0
 
 NOT_LISTED = "The console does not list this camera"
 
@@ -51,13 +55,21 @@ class Listener:
     camera_removed: Callable[[str], None] = lambda camera_id: None
     motion_changed: Callable[[str, bool], None] = lambda camera_id, active: None
     rang: Callable[[str], None] = lambda camera_id: None
+    lights_changed: Callable[[], None] = lambda: None
+    light_removed: Callable[[str], None] = lambda light_id: None
 
 
 class Hub:
     """Runs until cancelled and reconnects on its own."""
 
-    def __init__(self, config: Config, listener: Listener, known: Iterable[str] = ()) -> None:
-        """``known`` has the cameras that Apple Home was offered before."""
+    def __init__(
+        self,
+        config: Config,
+        listener: Listener,
+        known: Iterable[str] = (),
+        known_lights: Iterable[str] = (),
+    ) -> None:
+        """``known`` and ``known_lights`` have what Apple Home was offered before."""
         self._config = config
         self._listener = listener
         self._trust = Trust(
@@ -68,6 +80,16 @@ class Hub:
         # How long each camera has been missing, in seconds of working console.
         self._missing = dict.fromkeys(known, 0.0)
         self._last_list: float | None = None
+        # Lights that are devices of their own. Those of cameras are in the states.
+        self._lights: dict[str, Light] = {}
+        self._missing_lights = dict.fromkeys(known_lights, 0.0)
+        self._last_lights: float | None = None
+        self._look_at_lights = asyncio.Event()
+        # Counts what was heard of them, to notice a list that is older than that.
+        self._light_news = 0
+        # Whether the lights in cameras may be shown wrong until they are read again.
+        self._doubt_cameras = False
+        self.lights_error: str | None = None
         self.connected = False
         self.version: str | None = None
         self.last_error: str | None = None
@@ -114,12 +136,13 @@ class Hub:
                 tasks.create_task(self._read(devices, self._device))
                 tasks.create_task(self._refresh_regularly(client))
                 tasks.create_task(self._expire_motion())
+                tasks.create_task(self._follow_lights(client))
 
     def _disconnected(self) -> None:
         self.connected = False
         self.connected_since = None
         self._client = None
-        self._last_list = None
+        self._last_list = self._last_lights = None
         for camera_id, state in self.states.items():
             state.events.clear()
             self._update_motion(camera_id, state)
@@ -140,9 +163,16 @@ class Hub:
             await self._refresh(client)
 
     async def _refresh(self, client: ProtectClient) -> None:
+        news = self._light_news
         cameras = {c.id: c for c in await client.cameras() if self._wanted(c)}
+        outdated = news != self._light_news
+        if outdated:
+            self._doubt_cameras = True
+            self._look_at_lights.set()
         for camera_id, camera in cameras.items():
             state = self.states.setdefault(camera_id, CameraState(camera))
+            if outdated and None not in (camera.flood_light, state.camera.flood_light):
+                camera = replace(camera, flood_light=state.camera.flood_light)
             state.camera = camera
             self._missing[camera_id] = 0.0
         now = asyncio.get_running_loop().time()
@@ -161,8 +191,95 @@ class Hub:
             await self._find_streams(client, self.states[camera_id])
         self._listener.cameras_changed()
 
-    def _wanted(self, camera: Camera) -> bool:
-        return not self._config.excludes(camera.id, camera.name)
+    def _wanted(self, device: Camera | Light) -> bool:
+        return not self._config.excludes(device.id, device.name)
+
+    @property
+    def lights(self) -> dict[str, Light]:
+        """All flood lights by id. One in a camera has the id of the camera."""
+        lights = dict(self._lights)
+        for camera_id, state in self.states.items():
+            light = Light.of_camera(state.camera)
+            if light is not None and self._wanted(light):
+                gone = state.error == NOT_LISTED
+                lights[camera_id] = replace(light, state="DISCONNECTED") if gone else light
+        return lights
+
+    async def _follow_lights(self, client: ProtectClient) -> None:
+        """List the lights now and then. Trouble with them never disturbs the cameras.
+
+        Without the setting one look is enough, for the status page.
+        """
+        while True:
+            self._look_at_lights.clear()
+            try:
+                if self._doubt_cameras:
+                    await self._read_camera_lights(client)
+                news = self._light_news
+                lights = [x for x in await client.lights() if self._wanted(x)]
+                if news == self._light_news:
+                    self._note_lights(lights)
+                else:
+                    self._look_at_lights.set()
+                self.lights_error = None
+            except ProtectError as err:
+                self._lights_failed(str(err))
+            except Exception as err:
+                self._lights_failed(f"Unexpected: {type(err).__name__}")
+            self._listener.lights_changed()
+            if not self._config.lights:
+                return
+            wait = REFRESH_INTERVAL if self.lights_error is None else ERROR_REFRESH
+            try:
+                async with asyncio.timeout(wait):
+                    await self._look_at_lights.wait()
+            except TimeoutError:
+                continue
+            # Look only once nothing has changed for a moment.
+            while self._look_at_lights.is_set():
+                self._look_at_lights.clear()
+                await asyncio.sleep(LIGHT_CHECK)
+
+    async def _read_camera_lights(self, client: ProtectClient) -> None:
+        """Ask what became of a change to the light in a camera."""
+        news = self._light_news
+        cameras = await client.cameras()
+        if news != self._light_news:
+            self._look_at_lights.set()
+            return
+        self._doubt_cameras = False
+        for camera in cameras:
+            state = self.states.get(camera.id)
+            if state is not None and camera.flood_light is not None:
+                state.camera = replace(state.camera, flood_light=camera.flood_light)
+
+    def _lights_failed(self, reason: str) -> None:
+        # Time without a list does not count as missing.
+        self._last_lights = None
+        if self.lights_error != reason:
+            log.warning("Cannot list the lights: %s", reason)
+        self.lights_error = reason
+
+    def _note_lights(self, listed: list[Light]) -> None:
+        now = asyncio.get_running_loop().time()
+        elapsed = now - self._last_lights if self._last_lights is not None else 0.0
+        self._last_lights = now
+        for light in listed:
+            self._lights[light.id] = light
+        there = {light.id for light in listed} | {
+            light_id
+            for light_id in self.lights.keys() & self.states.keys()
+            if self.states[light_id].error != NOT_LISTED
+        }
+        self._missing_lights |= dict.fromkeys(there, 0.0)
+        for light_id in self._missing_lights.keys() - there:
+            if (gone := self._lights.get(light_id)) is not None:
+                self._lights[light_id] = replace(gone, state="DISCONNECTED")
+            self._missing_lights[light_id] += elapsed
+            if self._missing_lights[light_id] >= FORGET_AFTER:
+                del self._missing_lights[light_id]
+                self._lights.pop(light_id, None)
+                self._listener.light_removed(light_id)
 
     async def _find_streams(self, client: ProtectClient, state: CameraState) -> None:
         """Read the stream URLs and turn on the ones that are missing."""
@@ -192,6 +309,9 @@ class Hub:
 
     def _device(self, message: Message) -> None:
         item = message.item
+        if item.get("modelKey") == "light":
+            self._light(message)
+            return
         if item.get("modelKey") != "camera" or message.action != "update":
             return
         # Bulk updates have a list of ids.
@@ -200,12 +320,27 @@ class Hub:
             state = self.states.get(str(camera_id))
             if state is None:
                 continue
+            before = state.camera.flood_light
             state.camera = state.camera.updated(item)
+            if state.camera.flood_light != before:
+                self._light_news += 1
             if not state.camera.connected:
                 state.error = f"The camera is {state.camera.state.lower()}"
             elif state.streams:
                 state.error = None
         self._listener.cameras_changed()
+
+    def _light(self, message: Message) -> None:
+        if message.action != "update":
+            self._look_at_lights.set()
+            return
+        ids = message.item.get("ids") or message.item.get("id") or []
+        for light_id in [ids] if isinstance(ids, str) else ids:
+            light = self._lights.get(str(light_id))
+            if light is not None and (new := light.updated(message.item)) != light:
+                self._lights[light.id] = new
+                self._light_news += 1
+                self._listener.lights_changed()
 
     def _event(self, message: Message) -> None:
         item = message.item
@@ -246,6 +381,41 @@ class Hub:
         if self._client is None or state is None or not state.camera.connected:
             raise ProtectError("The camera is not connected")
         return await self._client.snapshot(camera_id, high_quality=high_quality)
+
+    async def talk(self, camera_id: str) -> TalkSession:
+        """Ask for the speaker of a camera."""
+        state = self.states.get(camera_id)
+        if self._client is None or state is None or not state.camera.connected:
+            raise ProtectError("The camera is not connected")
+        return await self._client.talk(camera_id)
+
+    async def set_light(self, light_id: str, on: bool | None, level: int | None) -> None:
+        """Switch a light or change its brightness."""
+        light = self.lights.get(light_id)
+        if self._client is None or light is None or not light.connected:
+            raise ProtectError("The light is not connected")
+        try:
+            async with asyncio.timeout(LIGHT_TIMEOUT):
+                await self._client.set_light(light, on=on, level=level)
+        except TimeoutError as err:
+            raise ProtectError("The console did not answer in time") from err
+        finally:
+            self._light_news += 1
+            self._doubt_cameras |= light_id not in self._lights
+            self._look_at_lights.set()
+        # Believe it for now. The console says soon what really happened: a light
+        # that sees motion may stay on.
+        if light_id in self._lights:
+            new = self._lights[light_id]
+            if on is not None:
+                new = replace(new, on=on)
+            if level is not None:
+                new = replace(new, level=level)
+            self._lights[light_id] = new
+        elif on is not None and light_id in self.states:
+            state = self.states[light_id]
+            state.camera = replace(state.camera, flood_light=on)
+        self._listener.lights_changed()
 
 
 def _leaves(group: BaseExceptionGroup[BaseException]) -> Iterable[BaseException]:

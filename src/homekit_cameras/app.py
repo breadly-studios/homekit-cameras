@@ -14,11 +14,13 @@ from . import datafolder, memory, version
 from .config import Config, ConfigError
 from .homekit import HomeKit
 from .hub import NOT_LISTED, Hub, Listener
+from .lights import percent_of
 from .protect import Camera
-from .registry import Registry
+from .registry import FIRST_LIGHT_AID, Known, Registry
 from .relay import RtspRelay
 from .statefile import StateError
-from .status import CameraRow, Status, StatusServer
+from .status import CameraRow, LightRow, Status, StatusServer
+from .talk import Talk
 from .tls import Trust
 from .video import CameraVideo
 
@@ -54,18 +56,34 @@ class App:
         self._config = config
         self._version = version.describe(os.environ)
         self._changed = asyncio.Event()
+        self._cameras_changed = False
         self._probe_wanted = asyncio.Event()
         self._removed: list[str] = []
+        self._removed_lights: list[str] = []
         self._registry = Registry(config.data_path / "cameras.json")
+        # In a file of its own, so that an older version can still take over.
+        self._lights: Registry | None = None
+        self._lights_trouble: str | None = None
+        if config.lights:
+            try:
+                self._lights = Registry(config.data_path / "lights.json", FIRST_LIGHT_AID)
+            except StateError as err:
+                # The cameras go on. Starting with an empty list would give the
+                # numbers of the lights to others.
+                self._lights_trouble = str(err)
+                log.error("Going on without lights: %s", err)
         self._hub = Hub(
             config,
             Listener(
-                cameras_changed=self._changed.set,
+                cameras_changed=self._note_cameras,
                 camera_removed=self._removed.append,
                 motion_changed=self._motion_changed,
                 rang=self._rang,
+                lights_changed=self._changed.set,
+                light_removed=self._removed_lights.append,
             ),
-            [k for k, v in self._registry.cameras.items() if v.present],
+            [k for k, v in self._registry.known.items() if v.present],
+            [k for k, v in self._lights.known.items() if v.present] if self._lights else (),
         )
         self._relay = RtspRelay(
             Trust(
@@ -76,12 +94,13 @@ class App:
             )
         )
         self._homekit = HomeKit(config, config.data_path / "homekit.state")
-        if self._homekit.is_new and self._registry.cameras:
+        if self._homekit.is_new and self._registry.known:
             log.warning(
                 "There are known cameras but no stored pairing, so this is a new bridge for"
                 " Apple Home. If that is a surprise, restore homekit.state from a backup"
             )
         self._videos: dict[str, CameraVideo] = {}
+        self._talks: dict[str, Talk] = {}
         self._status = StatusServer(self._collect, self._healthy)
         self._core: list[asyncio.Task[None]] = []
 
@@ -91,7 +110,7 @@ class App:
         log.info("homekit-cameras %s", self._version)
         await self._relay.start()
         try:
-            for camera_id, known in list(self._registry.cameras.items()):
+            for camera_id, known in list(self._registry.known.items()):
                 if not known.present:
                     continue
                 if config.excludes(camera_id, known.name):
@@ -100,6 +119,9 @@ class App:
                 if config.is_doorbell(camera_id, known.name):
                     self._registry.remember(camera_id, known.name, known.model, known.mac, True)
                 await self._offer(camera_id)
+            for light_id, known in self._lights.known.items() if self._lights else ():
+                if known.present and not config.excludes(light_id, known.name):
+                    self._offer_light(light_id, known)
             await self._homekit.start()
             await self._status.start(config.status_host, config.status_port)
             log.info("Status page on port %d", config.status_port)
@@ -128,17 +150,38 @@ class App:
             await self._relay.close()
 
     async def _offer(self, camera_id: str) -> CameraVideo:
-        known = self._registry.cameras[camera_id]
+        known = self._registry.known[camera_id]
         video = CameraVideo(camera_id, known.name, self._hub, self._relay, self._config)
         self._videos[camera_id] = video
         await self._homekit.add(camera_id, known, video)
+        self._offer_talk(camera_id)
         return video
+
+    def _offer_talk(self, camera_id: str) -> None:
+        """Offer the speaker of a camera, also one that is only found later."""
+        speaker = self._registry.known[camera_id].speaker
+        if self._config.talk and speaker and camera_id not in self._talks:
+            video = self._videos[camera_id]
+            talk = Talk(lambda: video.name, lambda: self._hub.talk(camera_id))
+            self._talks[camera_id] = talk
+            self._homekit.offer_talk(camera_id, talk)
+
+    def _offer_light(self, light_id: str, known: Known) -> None:
+        async def write(on: bool | None, level: int | None) -> None:
+            await self._hub.set_light(light_id, on, level)
+
+        self._homekit.add_light(light_id, known, write)
+
+    def _note_cameras(self) -> None:
+        self._cameras_changed = True
+        self._changed.set()
 
     async def _follow_cameras(self) -> None:
         """Bring Apple Home up to date whenever the hub reports a change."""
         while True:
             await self._changed.wait()
             self._changed.clear()
+            look_at_streams, self._cameras_changed = self._cameras_changed, False
             await asyncio.to_thread(self._homekit.keep_copy)
             while self._removed:
                 camera_id = self._removed.pop()
@@ -147,6 +190,7 @@ class App:
                 except OSError as err:
                     log.error("Cannot store that a camera is gone: %s", err)
                 await self._homekit.remove(camera_id)
+                self._talks.pop(camera_id, None)
                 if (video := self._videos.pop(camera_id, None)) is not None:
                     await video.close()
             for camera_id, state in list(self._hub.states.items()):
@@ -158,11 +202,46 @@ class App:
                     continue
                 if camera_id not in self._videos:
                     await self._offer(camera_id)
-            self._probe_wanted.set()
+                self._offer_talk(camera_id)
+            if self._lights is not None:
+                await self._follow_lights(self._lights)
+            # News of a light is no reason to ask for a broken stream again.
+            if look_at_streams:
+                self._probe_wanted.set()
+
+    async def _follow_lights(self, registry: Registry) -> None:
+        while self._removed_lights:
+            light_id = self._removed_lights.pop()
+            try:
+                await asyncio.to_thread(registry.forget, light_id)
+            except OSError as err:
+                log.error("Cannot store that a light is gone: %s", err)
+            self._homekit.remove_light(light_id)
+        lights = self._hub.lights
+        for light_id, light in lights.items():
+            facts = light.id, light.name, light.model, light.mac
+            try:
+                known = await asyncio.to_thread(
+                    registry.remember, *facts, dimmable=light.level is not None
+                )
+            except OSError as err:
+                log.error("%s: cannot store the light: %s", light.name, err)
+                continue
+            if light_id not in self._homekit.lights:
+                self._offer_light(light_id, known)
+        # Look again: they may have changed while the disk was busy.
+        lights = self._hub.lights
+        for light_id, accessory in self._homekit.lights.items():
+            if (now := lights.get(light_id)) is not None:
+                accessory.show(now, reachable=self._hub.connected)
+            else:
+                accessory.gone()
 
     def _remember(self, camera: Camera) -> None:
         doorbell = camera.looks_like_doorbell or self._config.is_doorbell(camera.id, camera.name)
-        self._registry.remember(camera.id, camera.name, camera.model, camera.mac, doorbell)
+        self._registry.remember(
+            camera.id, camera.name, camera.model, camera.mac, doorbell, camera.has_speaker
+        )
 
     async def _watch_address(self) -> None:
         """End the app when the server gets another address.
@@ -225,14 +304,27 @@ class App:
             status.pin, status.uri = homekit.pin, homekit.uri
         for camera_id, video in self._videos.items():
             status.cameras.append(self._row(camera_id, video))
+        status.lights_error = self._lights_trouble or self._hub.lights_error
+        status.lights_offered = self._config.lights
+        for light in self._hub.lights.values():
+            status.lights.append(
+                LightRow(
+                    name=light.name,
+                    model=light.model,
+                    connected=self._hub.connected and light.connected,
+                    on=light.on,
+                    brightness=None if light.level is None else percent_of(light.level),
+                )
+            )
         return status
 
     def _row(self, camera_id: str, video: CameraVideo) -> CameraRow:
-        known = self._registry.cameras[camera_id]
+        known = self._registry.known[camera_id]
         state = self._hub.states.get(camera_id)
         recording = "Off" if self._config.recording else "Not used"
         if video.buffer.running:
             recording = "Ready" if video.buffer.filled else "Starting"
+        talk = self._talks.get(camera_id)
         return CameraRow(
             name=known.name,
             model=known.model,
@@ -248,9 +340,17 @@ class App:
             notice=video.notice,
             error=(state.error if state else NOT_LISTED if self._hub.connected else None)
             or video.last_error
-            or video.buffer.last_error,
+            or video.buffer.last_error
+            or (talk.last_error if talk else None),
             last_snapshot=video.last_snapshot,
             snapshot_after_view=video.snapshot_after_view,
+            talk="No speaker"
+            if not known.speaker
+            else "Off"
+            if talk is None
+            else "Talking"
+            if talk.talking
+            else "Ready",
         )
 
 

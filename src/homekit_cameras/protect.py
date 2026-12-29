@@ -28,8 +28,21 @@ class ProtectError(Exception):
     """A request to the console failed."""
 
 
+class ProtectBusyError(ProtectError):
+    """Someone else uses this at the moment."""
+
+
 class ProtectAuthError(ProtectError):
     """The console does not accept the API key."""
+
+
+@dataclass(frozen=True)
+class TalkSession:
+    """Where a camera takes sound for its speaker, as the console says it."""
+
+    url: str
+    codec: str
+    sampling_rate: int
 
 
 @dataclass(frozen=True)
@@ -46,6 +59,9 @@ class Camera:
     full_hd_snapshot: bool
     has_package_camera: bool
     has_lcd: bool
+    has_speaker: bool = False
+    # Whether its flood light is on. ``None`` for a camera without one.
+    flood_light: bool | None = None
 
     @property
     def connected(self) -> bool:
@@ -72,6 +88,8 @@ class Camera:
             full_hd_snapshot=bool(flags.get("supportFullHdSnapshot")),
             has_package_camera=bool(data.get("hasPackageCamera")),
             has_lcd=bool(data.get("lcdMessage")),
+            has_speaker=bool(flags.get("hasSpeaker")),
+            flood_light=_flood_light(data),
         )
 
     def updated(self, changes: Mapping[str, Any]) -> Camera:
@@ -83,7 +101,80 @@ class Camera:
             new = replace(new, name=str(changes["name"]))
         if "isMicEnabled" in changes:
             new = replace(new, mic_enabled=bool(changes["isMicEnabled"]))
+        if (flood_light := _flood_light(changes)) is not None:
+            new = replace(new, flood_light=flood_light)
         return new
+
+
+def _flood_light(data: Mapping[str, Any]) -> bool | None:
+    settings = data.get("ledSettings")
+    value = settings.get("floodLed") if isinstance(settings, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+MAX_LEVEL = 6
+
+
+@dataclass(frozen=True)
+class Light:
+    """A flood light: a device of its own, or a part of a camera."""
+
+    id: str
+    name: str
+    state: str
+    model: str
+    mac: str
+    on: bool
+    # Its brightness from 1 to ``MAX_LEVEL``. ``None`` if that cannot be set.
+    level: int | None
+
+    @property
+    def connected(self) -> bool:
+        return self.state == CONNECTED
+
+    @classmethod
+    def from_api(cls, data: Mapping[str, Any]) -> Light:
+        return cls(
+            id=str(data["id"]),
+            name=str(data.get("name") or data.get("type") or "Light"),
+            state=str(data.get("state") or "DISCONNECTED"),
+            model=str(data.get("type") or ""),
+            mac=str(data.get("mac") or ""),
+            on=bool(data.get("isLightOn")),
+            level=_level(data) or MAX_LEVEL,
+        )
+
+    @classmethod
+    def of_camera(cls, camera: Camera) -> Light | None:
+        if camera.flood_light is None:
+            return None
+        name = f"{camera.name} Light"
+        return cls(
+            *(camera.id, name, camera.state, camera.model, camera.mac),
+            on=camera.flood_light,
+            level=None,
+        )
+
+    def updated(self, changes: Mapping[str, Any]) -> Light:
+        """Return the light with the fields of a device update applied."""
+        new = self
+        if changes.get("state"):
+            new = replace(new, state=str(changes["state"]))
+        if changes.get("name"):
+            new = replace(new, name=str(changes["name"]))
+        if "isLightOn" in changes:
+            new = replace(new, on=bool(changes["isLightOn"]))
+        if (level := _level(changes)) is not None:
+            new = replace(new, level=level)
+        return new
+
+
+def _level(data: Mapping[str, Any]) -> int | None:
+    settings = data.get("lightDeviceSettings")
+    value = settings.get("ledLevel") if isinstance(settings, dict) else None
+    if not isinstance(value, int | float):
+        return None
+    return max(1, min(round(value), MAX_LEVEL))
 
 
 @dataclass(frozen=True)
@@ -144,6 +235,8 @@ class ProtectClient:
             raise ProtectError(f"Cannot reach the console: {_reason(err)}") from err
         if response.status_code in (401, 403):
             raise ProtectAuthError(f"The console refused the API key (HTTP {response.status_code})")
+        if response.status_code == 409:
+            raise ProtectBusyError("The console says that someone else uses this at the moment")
         if response.status_code != 200:
             raise ProtectError(f"{method} {path} failed with HTTP {response.status_code}")
         return response
@@ -183,6 +276,38 @@ class ProtectClient:
         if not response.content.startswith(b"\xff\xd8"):
             raise ProtectError("The snapshot is not a JPEG image")
         return response.content
+
+    async def lights(self) -> list[Light]:
+        """Return the flood lights that are devices of their own."""
+        data = await self._json("GET", "/lights")
+        if not isinstance(data, list):
+            raise ProtectError("The list of lights has an unknown format")
+        return [Light.from_api(item) for item in data if _has_id(item)]
+
+    async def set_light(
+        self, light: Light, *, on: bool | None = None, level: int | None = None
+    ) -> None:
+        """Switch a light or change its brightness."""
+        body: dict[str, object] = {}
+        if light.level is None:
+            if on is not None:
+                body["ledSettings"] = {"floodLed": on}
+        else:
+            if on is not None:
+                body["isLightForceEnabled"] = on
+            if level is not None:
+                body["lightDeviceSettings"] = {"ledLevel": level}
+        if body:
+            kind = "cameras" if light.level is None else "lights"
+            await self._request("PATCH", f"/{kind}/{light.id}", body=body)
+
+    async def talk(self, camera_id: str) -> TalkSession:
+        """Ask for the speaker of a camera."""
+        data = await self._json("POST", f"/cameras/{camera_id}/talkback-session")
+        rate = data.get("samplingRate") if isinstance(data, dict) else None
+        if not isinstance(rate, int):
+            raise ProtectError("The answer about talking has an unknown format")
+        return TalkSession(str(data.get("url") or ""), str(data.get("codec") or ""), rate)
 
     @contextlib.asynccontextmanager
     async def subscribe(self, topic: str) -> AsyncIterator[AsyncIterator[Message]]:

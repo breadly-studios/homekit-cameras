@@ -42,6 +42,8 @@ PRESETS = ("veryfast", "superfast", "ultrafast")
 # With few bits the better picture matters more, and it is usually a small one.
 CAREFUL_PRESETS = ("faster", "veryfast", "superfast")
 _STREAM_URL = re.compile(r"(rtsps?://[^/\s'\"]+)/[^\s'\"]*")
+# The speaker of a camera. The lookbehind leaves srtp:// alone.
+_TALK_URL = re.compile(r"(?<![a-z])(rtp|udp)://[^\s'\"]+")
 _PROGRESS = re.compile(
     r"(frame|fps|stream_\d+_\d+_\w+|bitrate|total_size|out_time\w*|dup_frames|drop_frames"
     r"|speed|progress)=\s*(\S*)$"
@@ -78,8 +80,8 @@ class FfmpegSlow(FfmpegError):
 
 
 def redact(text: str) -> str:
-    """Hide stream tokens."""
-    return _STREAM_URL.sub(r"\1/<hidden>", text)
+    """Hide stream tokens and the addresses of cameras."""
+    return _TALK_URL.sub(r"\1://<hidden>", _STREAM_URL.sub(r"\1/<hidden>", text))
 
 
 @dataclass(frozen=True)
@@ -231,6 +233,19 @@ def _rtp(target: SrtpTarget, packet_size: int, url: str) -> list[str]:
         *("-payload_type", str(target.payload_type), "-ssrc", str(target.signed_ssrc)),
         *("-start_time_realtime", str(CLOCK_START)),
         *("-f", "rtp", "-packetsize", str(packet_size), "-type", "datagram", url),
+    ]
+
+
+def talk_command(url: str, codec: str, sample_rate: int) -> list[str]:
+    """Return the command that sends a voice from its standard input to a camera."""
+    encode = {
+        "opus": ["libopus", "-application", "voip", "-frame_duration", "20", "-b:a", "32k"],
+        "aac": ["aac", "-b:a", "48k"],
+    }[codec]
+    return [
+        *("ffmpeg", *QUIET, *NO_BUFFER, *FAST_START, "-f", "ogg", "-i", "pipe:0"),
+        *("-map", "0:a:0", "-ac", "1", "-ar", str(sample_rate), "-c:a", *encode),
+        *("-flush_packets", "1", "-f", "rtp" if codec == "opus" else "adts", url),
     ]
 
 

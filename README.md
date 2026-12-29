@@ -10,6 +10,8 @@ The UniFi console (UNVR) keeps recording on its own; this app is for viewing.
   and goes lower during a view if the connection needs it.
 - **Snapshots, motion and doorbell rings** for the Home app, notifications and
   automations.
+- **Two-way talk and flood lights** are off by default and can be turned on. You
+  can talk through every camera with a speaker, and switch and dim the lights.
 - **Recording in Apple Home** (HomeKit Secure Video) is off by default and can
   be turned on.
 - **Nothing runs while nobody watches**: no video is read or converted, unless
@@ -57,14 +59,14 @@ recording.
 
 - At most 1080p at 30 frames per second, and always H.264: this HomeKit camera
   mode knows nothing larger. 2K is not supported.
-- No two-way talk, lights or chimes.
+- No chimes.
 - HomeKit does not say whether a phone is at home. The app decides from the
   signs it has, and takes a view for one from away when it is not sure.
 - A view starts with the camera's next keyframe, unless `INSTANT_START` is on.
 
 **In daily use since December 2026** in one home, with one console: pairing and
-live views work at home and over 5G. Recording in Apple Home, doorbells and failures of the console
-were only tested with a fake console and a HomeKit controller written for the
+live views work at home and over 5G. Two-way talk, lights, recording in Apple
+Home, doorbells and failures of the console were only tested with a fake console and a HomeKit controller written for the
 tests.
 
 ## How it works
@@ -80,11 +82,13 @@ tests.
 | `streams.py` | Picks a stream and decides between copying and converting |
 | `ffmpeg.py`, `video.py` | Live views, snapshots, probing |
 | `live.py` | A live view, and its change to another bit rate |
+| `talk.py` | Carries the voice from a phone to the speaker of a camera |
+| `lights.py` | Flood lights in Apple Home |
 | `pacer.py` | Encrypts live video and sound and sends them evenly |
 | `whereabouts.py` | Tells views at home from views from away |
 | `recorder.py` | Keeps the last seconds in memory and makes recordings |
 | `homekit.py` | The bridge in Apple Home, on top of HAP-python |
-| `registry.py`, `statefile.py` | Remembers cameras, so Apple Home does not lose them |
+| `registry.py`, `statefile.py` | Remembers cameras and lights, so Apple Home does not lose them |
 | `status.py`, `qr.py` | Status page and pairing code |
 | `snapshots.py`, `version.py` | Notes about snapshots, and the app's version |
 
