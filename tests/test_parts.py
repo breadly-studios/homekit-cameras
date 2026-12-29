@@ -364,9 +364,9 @@ def test_the_page_has_room_for_only_so_many(monkeypatch: pytest.MonkeyPatch) -> 
         port = await server.start("127.0.0.1", 0)
         silent = [await asyncio.open_connection("127.0.0.1", port) for _ in range(5)]
         await asyncio.sleep(0.1)
-        assert server._open == 3
+        assert len(server._open) == 3
         # The silent ones are sent away, and the page works again.
-        await until(lambda: server._open == 0, 5)
+        await until(lambda: len(server._open) == 0, 5)
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(b"GET /healthz HTTP/1.1\r\n\r\n")
         assert (await reader.read()).endswith(b"ok\n")

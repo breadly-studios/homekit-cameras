@@ -1,6 +1,6 @@
 [project]
 name = "homekit-cameras"
-version = "0.6.0"
+version = "0.6.1"
 description = "UniFi Protect cameras for Apple Home, without Homebridge"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import hashlib
 import io
 import ipaddress
 import json
@@ -24,6 +25,8 @@ from pyhap.accessory_driver import AccessoryDriver
 from pyhap.const import CATEGORY_BRIDGE
 from pyhap.hds_recording import RecordingPacket
 from pyhap.hksv_recording import AudioSampleRate, SelectedRecordingConfiguration
+from pyhap.hsrp import Server as SrpServer
+from pyhap.params import get_srp_context
 
 from . import statefile
 from .config import Config
@@ -71,6 +74,8 @@ UNWATCHED_LIMIT = 1800.0
 # the pairing code by hand may need a few minutes.
 MAX_STRANGERS = 64
 STRANGER_TIMEOUT = 300.0
+# How long the answer to a removal may take before the removed device is cut off.
+FAREWELL = 1.0
 _BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
@@ -90,6 +95,7 @@ class ViewerWatch(asyncio.DatagramProtocol):
 
     def __init__(self, target: SrtpTarget, on_loss: Callable[[float], None]) -> None:
         self.last_heard = asyncio.get_running_loop().time()
+        self._viewer = target.address
         self._ssrc = target.ssrc
         self._on_loss = on_loss
         self._srtp = pylibsrtp.Session(
@@ -101,10 +107,16 @@ class ViewerWatch(asyncio.DatagramProtocol):
         )
 
     def datagram_received(self, data: bytes, addr: tuple[str | Any, int]) -> None:
-        self.last_heard = asyncio.get_running_loop().time()
         try:
             report = self._srtp.unprotect_rtcp(data)
         except (pylibsrtp.Error, ValueError):
+            report = None
+        # Anyone on the network can send something here. It counts only from
+        # the viewer's address, or with the key when it comes from another.
+        if report is None and addr[0] != self._viewer:
+            return
+        self.last_heard = asyncio.get_running_loop().time()
+        if report is None:
             return
         if (loss := reported_loss(report, self._ssrc)) is not None:
             self._on_loss(loss)
@@ -386,6 +398,19 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
             self._close_talkback(info)
             self.set_streaming_available(info["stream_idx"])
 
+    async def cut_off(self) -> None:
+        """End all live views and recordings, as one may be of a removed device.
+
+        Neither belongs to a connection of the control channel, so nothing tells
+        whose they are. The others open theirs again.
+        """
+        if self._hds_listener is not None:
+            self._hds_listener._pending.clear()
+        for connection in list(self._hds_connections):
+            connection.close()
+        for session_id in {*self._starting, *self._views}:
+            await self._drop_view(session_id)
+
     async def stop(self) -> None:
         await super().stop()
         for session_id in {*self._starting, *self._views}:
@@ -499,6 +524,24 @@ class Connections(dict[Any, Any]):
                 connection.close()
 
 
+class ProvenSrp(SrpServer):  # type: ignore[misc]
+    """Has a key only for a phone that has proved to know the pairing code.
+
+    HAP-python keeps the key after a wrong proof. The last step of the pairing
+    would then tell an attacker whether a guess is right, as often as they
+    like, because the limit counts only wrong proofs.
+    """
+
+    def set_A(self, bytes_A: bytes) -> None:
+        self.Kb = None
+        super().set_A(bytes_A)
+        self.Kb = None
+
+    def verify(self, M: bytes) -> Any | None:
+        self.Kb = None
+        return super().verify(M)
+
+
 class Driver(AccessoryDriver):  # type: ignore[misc]
     """Says how far a phone gets with pairing, and stores the pairing safely."""
 
@@ -539,7 +582,9 @@ class Driver(AccessoryDriver):  # type: ignore[misc]
 
     def setup_srp_verifier(self) -> None:
         log.info("Pairing: a phone started")
-        super().setup_srp_verifier()
+        # The same as in HAP-python, apart from the class.
+        context = get_srp_context(3072, hashlib.sha512, 16)
+        self._srp_verifier = ProvenSrp(context, b"Pair-Setup", self.state.pincode)
 
     def register_failed_pairing_attempt(self) -> None:
         log.warning("Pairing: the phone sent a wrong code")
@@ -549,6 +594,21 @@ class Driver(AccessoryDriver):  # type: ignore[misc]
         done = bool(super().pair(*args))
         log.info("Pairing: %s", "done" if done else "refused")
         return done
+
+    def unpair(self, client_uuid: Any) -> None:
+        super().unpair(client_uuid)
+        # HAP-python leaves the open connections of a removed phone alone. It
+        # may have removed itself, so its answer goes out first.
+        self.loop.call_later(FAREWELL, self._cut_off_removed)
+
+    def _cut_off_removed(self) -> None:
+        for connection in list(self.http_server.connections.values()):
+            client = connection.handler.client_uuid
+            if client is not None and client not in self.state.paired_clients:
+                connection.close()
+        for accessory in getattr(self.accessory, "accessories", {}).values():
+            if isinstance(accessory, CameraAccessory):
+                self.add_job(accessory.cut_off)
 
 
 class QuietBridge(Bridge):  # type: ignore[misc]

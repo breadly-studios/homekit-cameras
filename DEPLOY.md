@@ -309,6 +309,12 @@ hours, so that a console problem does not cost you its room and automations.
   change anything. Do not make it reachable from the internet.
 - The pairing code shows only until the first pairing, and only when the page is
   opened by address or by a name that exists only at home.
+- Until then anyone who can open the page can pair, so pair soon after the first
+  start. When the last person with full rights is removed from the bridge, the
+  page shows the code again.
+- When a device is removed from the home, its connections end within seconds. So do
+  all live views and recordings that run at that moment, also those of others,
+  who just open them again.
 - The container runs without root rights, on a read-only file system.
 - HomeKit pairing (SRP-3072, X25519, Ed25519) is fixed by Apple's protocol, so it
   cannot be made quantum-safe yet. Live video and the voice from a phone are

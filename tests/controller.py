@@ -14,6 +14,7 @@ import homekit_cameras  # noqa: F401
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -62,8 +63,12 @@ def _raw(number: int) -> bytes:
     return number.to_bytes((number.bit_length() + 7) // 8)
 
 
-async def pair(host: str, port: int, pin: str) -> ClientIdentity:
-    """Pair with the setup code, like the Home app does."""
+async def pair(host: str, port: int, pin: str, *, spoil_proof: bool = False) -> ClientIdentity:
+    """Pair with the setup code, like the Home app does.
+
+    With ``spoil_proof`` it sends a wrong proof of the code and goes on after
+    the refusal, as only an attacker does.
+    """
     client = HAPClient(ClientIdentity.generate())
     client._reader, client._writer = await asyncio.open_connection(host, port)
     reading = asyncio.create_task(client._read_loop())
@@ -95,8 +100,12 @@ async def pair(host: str, port: int, pin: str) -> ClientIdentity:
         key = _sha(_raw(shared))
         mixed = bytes(a ^ b for a, b in zip(_sha(_raw(prime)), _sha(_raw(base)), strict=True))
         proof = _sha(mixed, _sha(b"Pair-Setup"), salt, _raw(public), their_public, key)
-        second = await step(b"\x06", b"\x03", b"\x03", public_raw, b"\x04", proof)
-        assert second[b"\x04"] == _sha(public_raw, proof, key), "The accessory proof is wrong"
+        if spoil_proof:
+            with contextlib.suppress(PairingRefused):
+                await step(b"\x06", b"\x03", b"\x03", public_raw, b"\x04", bytes(64))
+        else:
+            second = await step(b"\x06", b"\x03", b"\x03", public_raw, b"\x04", proof)
+            assert second[b"\x04"] == _sha(public_raw, proof, key), "The accessory proof is wrong"
 
         identity = client.identity
         sealing = ChaCha20Poly1305(

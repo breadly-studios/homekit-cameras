@@ -37,11 +37,13 @@ console: sign in to it by its local address, then Settings, Control Plane,
 Integrations.
 
 ```sh
-git clone <address of this repository> homekit-cameras
+git clone https://github.com/breadly-studios/homekit-cameras.git
 cd homekit-cameras
 mkdir -p data/homekit-cameras
 sudo chown 1000:1000 data/homekit-cameras   # the app runs as this user
-cp .env.example .env                        # then set UNVR_HOST and UNVR_API_KEY
+cp .env.example .env
+chmod 600 .env                              # it will hold the API key
+nano .env                                   # set UNVR_HOST and UNVR_API_KEY
 docker compose up -d --build
 ```
 
@@ -49,6 +51,8 @@ Open `http://<server>:8583`. The page first shows the fingerprint of the
 console's certificate. Compare it with what your browser shows for the console,
 set it as `UNVR_CERT_FINGERPRINT` in `.env` and run `docker compose up -d`
 again. Then scan the pairing code on the page with the Home app.
+
+Pair right away: until then anyone on your network who opens the page can.
 
 If the page or the pairing does not work, it is most likely a firewall.
 [DEPLOY.md](DEPLOY.md) has the rules for that, the installation with Portainer,

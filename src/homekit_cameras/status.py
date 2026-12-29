@@ -8,6 +8,7 @@ import ipaddress
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from html import escape
@@ -228,7 +229,7 @@ class StatusServer:
         self._collect = collect
         self._healthy = healthy
         self._server: asyncio.Server | None = None
-        self._open = 0
+        self._open: dict[asyncio.StreamWriter, str] = {}
 
     async def start(self, host: str, port: int) -> int:
         self._server = await asyncio.start_server(self._handle, host, port, limit=16384)
@@ -240,14 +241,19 @@ class StatusServer:
             self._server.close()
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        if self._open >= MAX_CONNECTIONS:
-            writer.transport.abort()
-            return
-        self._open += 1
+        self._open[writer] = (writer.get_extra_info("peername") or ("",))[0]
+        if len(self._open) > MAX_CONNECTIONS:
+            # Whoever has the most loses its oldest, so that one device cannot
+            # keep the health check or anyone else out.
+            count = Counter(self._open.values())
+            greedy = max(count, key=lambda address: count[address])
+            oldest = next(w for w, address in self._open.items() if address == greedy)
+            del self._open[oldest]
+            oldest.transport.abort()
         try:
             await self._serve(reader, writer)
         finally:
-            self._open -= 1
+            self._open.pop(writer, None)
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         with contextlib.suppress(

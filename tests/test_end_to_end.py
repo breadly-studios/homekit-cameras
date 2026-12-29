@@ -531,7 +531,8 @@ def test_live_view_ends_when_the_phone_is_gone(
             )
             assert video.live_views == 0
             accessory = next(iter(app.app._homekit.accessories.values()))
-            assert set(accessory._streaming_status) == {b"\x00"}
+            # The end of ffmpeg is not yet the end of closing the view.
+            await until(lambda: set(accessory._streaming_status) == {b"\x00"}, 5)
             await phone.close()
         await fake.stop()
 
