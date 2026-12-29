@@ -1,0 +1,62 @@
+[project]
+name = "homekit-cameras"
+version = "0.5.0"
+description = "UniFi Protect cameras for Apple Home, without Homebridge"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12"
+dependencies = [
+    "hap-python==6.0.1",
+    "httpx==0.29.0",
+    "pylibsrtp==1.2.0",
+    "zeroconf==0.154.1",
+]
+
+[project.scripts]
+homekit-cameras = "homekit_cameras.app:main"
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Not installed: src/homekit_cameras/hap_json.py explains why and replaces it.
+override-dependencies = ["orjson ; python_version < '3'"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S"]
+# ffmpeg is found through PATH on purpose; commands are lists, never a shell.
+ignore = ["S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = ["src", "tests"]
+explicit_package_bases = true
+namespace_packages = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = ["integration: runs ffmpeg and network servers on the loopback interface"]
+
+[dependency-groups]
+dev = [
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+
+[[tool.mypy.overrides]]
+module = ["pyhap.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

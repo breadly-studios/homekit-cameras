@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/stack.env
+/data/
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/

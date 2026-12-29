@@ -1,0 +1,59 @@
+services:
+  homekit-cameras:
+    build:
+      context: .
+      args:
+        # Only for the version on the status page; may stay empty.
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    # The version that Portainer shows, the same as in pyproject.toml. Both are
+    # set by the release tool. The image is built on every deploy, never pulled.
+    image: homekit-cameras:0.5.0
+    pull_policy: build
+    restart: unless-stopped
+    # Apple Home finds bridges with multicast DNS, which does not reach a
+    # container on a Docker bridge network. The ports are set with the variables
+    # below.
+    network_mode: host
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    # Anyone on the network can cause log lines, so the log has a limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    volumes:
+      # Pairing and camera list; must be writable by uid/gid 1000. DATA_DIR is
+      # the folder above it: DATA_DIR=/example gives /example/homekit-cameras.
+      - ${DATA_DIR:-./data}/homekit-cameras:/data
+    environment:
+      # Only for messages: the same path as in volumes above.
+      HOST_DATA_PATH: ${DATA_DIR:-./data}/homekit-cameras
+      UNVR_HOST: ${UNVR_HOST:?Set UNVR_HOST}
+      UNVR_API_KEY: ${UNVR_API_KEY:?Set UNVR_API_KEY}
+      UNVR_PORT: ${UNVR_PORT:-443}
+      UNVR_STREAM_PORT: ${UNVR_STREAM_PORT:-7441}
+      UNVR_CERT_FINGERPRINT: ${UNVR_CERT_FINGERPRINT:-}
+      UNVR_STREAM_CERT_FINGERPRINT: ${UNVR_STREAM_CERT_FINGERPRINT:-}
+      CREATE_STREAMS: ${CREATE_STREAMS:-true}
+      STREAM_QUALITIES: ${STREAM_QUALITIES:-high,medium,low}
+      HOMEKIT_RECORDING: ${HOMEKIT_RECORDING:-false}
+      LOW_CPU: ${LOW_CPU:-false}
+      INSTANT_START: ${INSTANT_START:-false}
+      MAX_BITRATE_KBPS: ${MAX_BITRATE_KBPS:-8000}
+      REMOTE_BITRATE_KBPS: ${REMOTE_BITRATE_KBPS:-0}
+      HOME_HUBS: ${HOME_HUBS:-}
+      HOME_NETWORKS: ${HOME_NETWORKS:-}
+      EXCLUDE_CAMERAS: ${EXCLUDE_CAMERAS:-}
+      DOORBELL_CAMERAS: ${DOORBELL_CAMERAS:-}
+      HOMEKIT_NAME: ${HOMEKIT_NAME:-Cameras}
+      HOMEKIT_PORT: ${HOMEKIT_PORT:-51850}
+      HOMEKIT_ADDRESS: ${HOMEKIT_ADDRESS:-}
+      STATUS_PORT: ${STATUS_PORT:-8583}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}

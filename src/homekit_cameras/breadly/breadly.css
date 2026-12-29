@@ -1,0 +1,520 @@
+/* Breadly Studios design language 1.8.0 */
+
+/* Built by build.py from Homelab/design-language. Do not edit a copy: change it there, then update.
+
+   Overpass is under the SIL Open Font License 1.1, see fonts/OFL.txt. */
+
+@font-face { font-family: "Overpass"; font-weight: 400; font-display: swap; src: url(fonts/overpass-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Overpass"; font-weight: 700; font-display: swap; src: url(fonts/overpass-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Overpass Mono"; font-weight: 600; font-display: swap; src: url(fonts/overpass-mono-latin-600-normal.woff2) format("woff2"); }
+
+/* Breadly Forest, dark, with the values that all themes share. "dark" is its older name. */
+:root, [data-theme="forest-dark"], [data-theme="dark"] {
+  color-scheme: dark;
+  --bg-dark: oklch(0.1 0.02 172);
+  --bg: oklch(0.15 0.02 172);
+  --bg-light: oklch(0.2 0.02 172);
+  --text: oklch(0.96 0.04 172);
+  --text-muted: oklch(0.76 0.04 172);
+  --highlight: oklch(0.5 0.04 172);
+  --border: oklch(0.4 0.04 172);
+  --border-muted: oklch(0.3 0.04 172);
+  --border-control: var(--highlight);
+  --primary: oklch(0.76 0.1 172);
+  --secondary: oklch(0.76 0.1 352);
+  --on-fill: oklch(0.1 0.02 172);
+  --danger: oklch(0.7 0.05 30);
+  --warning: oklch(0.7 0.05 100);
+  --success: oklch(0.7 0.05 160);
+  --info: oklch(0.7 0.05 260);
+  --critical: oklch(0.64 0.21 28);
+  --error: oklch(0.72 0.17 30);
+  --warn: oklch(0.82 0.15 95);
+  --good: oklch(0.78 0.15 160);
+  --chart-1: #35b3a4;
+  --chart-2: #c0952f;
+  --chart-3: #6f93e0;
+  --chart-4: #db7aa0;
+  --chart-5: #7bb04a;
+  --side: #030e0a;
+  --side-text: oklch(0.96 0.04 172);
+  --toast: #e0a55e;
+  --on-toast: #2e1708;
+  --wood-light: #9a6632;
+  --wood-dark: #774720;
+  --bark: #44200f;
+  --cream: #ffefcf;
+  --ketchup: #e32a22;
+  --forest-glow: #7d9560;
+  --forest: #33573f;
+  --forest-edge: #24422f;
+  --action: var(--primary);
+  --on-action: var(--on-fill);
+  --police: #5b97ff;
+  --fire: #ff5a4a;
+  --ambulance: #ffc043;
+  --command: #c9a2ff;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+  --shadow-card: 0 2px 2px rgba(0,0,0,0.2), 0 4px 4px rgba(0,0,0,0.1);
+  --shadow-hover: 0 6px 18px rgba(0,0,0,0.45);
+  --shadow-dialog: 0 14px 40px rgba(0,0,0,0.55);
+  --time-press: 75ms;
+  --time-fast: 150ms;
+  --time-base: 240ms;
+  --time-slow: 400ms;
+  --time-scene: 2400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-lift: cubic-bezier(0.155, 1.105, 0.295, 1.12);
+  --font-sans: Overpass, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Overpass Mono", ui-monospace, monospace;
+}
+
+/* Breadly Forest, light. "light" is its older name. */
+[data-theme="forest-light"], [data-theme="light"] {
+  color-scheme: light;
+  --bg-dark: oklch(0.92 0.02 172);
+  --bg: oklch(0.96 0.02 172);
+  --bg-light: oklch(1 0 172);
+  --text: oklch(0.15 0.04 172);
+  --text-muted: oklch(0.4 0.04 172);
+  --highlight: oklch(1 0 172);
+  --border: oklch(0.6 0.04 172);
+  --border-muted: oklch(0.7 0.04 172);
+  --border-control: var(--border);
+  --primary: oklch(0.4 0.1 172);
+  --secondary: oklch(0.4 0.1 352);
+  --on-fill: oklch(1 0 172);
+  --danger: oklch(0.5 0.05 30);
+  --warning: oklch(0.5 0.05 100);
+  --success: oklch(0.5 0.05 160);
+  --info: oklch(0.5 0.05 260);
+  --critical: oklch(0.47 0.2 28);
+  --error: oklch(0.48 0.19 30);
+  --warn: oklch(0.48 0.11 85);
+  --good: oklch(0.47 0.13 160);
+  --chart-1: #00917f;
+  --chart-2: #9c7310;
+  --chart-3: #3f6fd0;
+  --chart-4: #c25f86;
+  --chart-5: #4f8f2f;
+  --side: #0f241e;
+  --side-text: oklch(0.96 0.04 172);
+  --toast: #e0a55e;
+  --on-toast: #2e1708;
+  --wood-light: #9a6632;
+  --wood-dark: #774720;
+  --bark: #44200f;
+  --cream: #ffefcf;
+  --ketchup: #e32a22;
+  --forest-glow: #7d9560;
+  --forest: #33573f;
+  --forest-edge: #24422f;
+  --action: var(--primary);
+  --on-action: var(--on-fill);
+  --police: #5b97ff;
+  --fire: #ff5a4a;
+  --ambulance: #ffc043;
+  --command: #c9a2ff;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-hover: 0 6px 16px rgba(0,0,0,0.12);
+  --shadow-dialog: 0 12px 40px rgba(0,0,0,0.35);
+}
+
+/* Type */
+.br-display { font: 700 42px/1.05 var(--font-sans); letter-spacing: -0.02em; }
+.br-page-title { font: 700 30px/1.15 var(--font-sans); letter-spacing: -0.01em; }
+.br-section-title { font: 700 21px/1.25 var(--font-sans); letter-spacing: -0.01em; }
+.br-panel-title { font: 700 16px/1.35 var(--font-sans); }
+.br-body { font: 400 16px/1.5 var(--font-sans); }
+.br-body-dense { font: 400 14px/1.45 var(--font-sans); }
+.br-label { font: 400 13px/1.35 var(--font-sans); }
+.br-figure-hero { font: 400 96px/1 var(--font-sans); letter-spacing: -0.03em; }
+.br-figure { font: 700 26px/1.25 var(--font-sans); }
+.br-code { font: 600 14px/1.45 var(--font-mono); }
+
+/* Breadly Studios: Night Shift.
+   The colors of the Calls Holding menu, career and settings pages, with everything a data-heavy app needs.
+   Dark is the default theme of the design language: a page without data-theme gets it.
+   For the light version set data-theme="night-shift-light" on <html>. */
+:root:where(:not([data-theme])),
+[data-theme="night-shift"] {
+  color-scheme: dark;
+  /* Surfaces: page, panel, raised panel, hovered or chosen */
+  --bg-dark: #08070f;
+  --bg: #14122a;
+  --bg-raised: #1c1938;
+  --bg-light: #252147;
+  --bg-hover: #252147;
+  --side: #08070f;
+  --side-text: #f1f1ee;
+
+  /* Lines. border-control is the only one with 3:1, so use it for inputs and buttons */
+  --border-muted: #2b2850;
+  --border: #3b3766;
+  --border-control: #6f6aa8;
+  --highlight: #3b3766;
+
+  /* Text: strong, soft, muted. Use heading-small for small panel headings */
+  --text: #f1f1ee;
+  --text-soft: #c3c5cb;
+  --text-muted: #a5a7ae;
+  --heading-small: #7fdcee;
+  --link: #18c8e8;
+
+  /* Accents: cyan for links and what is active, pink for the mark on the chosen item */
+  --primary: #18c8e8;
+  --secondary: #ff3d8b;
+  --on-fill: #08070f;
+
+  /* The one main button on a page */
+  --action: #f1f1ee;
+  --on-action: #111111;
+
+  /* Focus and selection */
+  --focus: #ffffff;
+  --select-bg: #252147;
+  --select-border: #18c8e8;
+  --select-mark: #ff3d8b;
+  --text-selection: #5b2458;
+
+  /* Status. text: words and icons. fill: badges and dots, with on-status on top. soft: panel background, with normal text or the status text on top */
+  --good-text: #3ddc84;
+  --good-fill: #3ddc84;
+  --good-soft: #12322c;
+  --good-border: #23694c;
+  --warning-text: #ffc043;
+  --warning-fill: #ffc043;
+  --warning-soft: #3a2c1c;
+  --warning-border: #7d6029;
+  --critical-text: #ff7a6b;
+  --critical-fill: #ff5a4a;
+  --critical-soft: #4a1f1b;
+  --critical-border: #94392f;
+  --info-text: #7eadff;
+  --info-fill: #5b97ff;
+  --info-soft: #23324f;
+  --info-border: #3f5f99;
+  --neutral-text: #a5a7ae;
+  --neutral-fill: #a5a7ae;
+  --neutral-soft: #28263d;
+  --neutral-border: #55526f;
+  --on-status: #08070f;
+
+  /* Shared Breadly names for the same states */
+  --good: #3ddc84;
+  --warn: #ffc043;
+  --error: #ff7a6b;
+  --critical: #ff5a4a;
+  --success: #6fcf9d;
+  --warning: #dcb35a;
+  --danger: #f0897b;
+  --info: #8ab0f5;
+
+  /* Chart series, in this order. chart-other gathers the rest */
+  --chart-1: #37afbf;
+  --chart-2: #d22488;
+  --chart-3: #a589e9;
+  --chart-4: #7cb008;
+  --chart-5: #9c639a;
+  --chart-6: #407840;
+  --chart-7: #e17599;
+  --chart-8: #5265f9;
+  --chart-9: #b76006;
+  --chart-10: #2684ae;
+  --chart-11: #ca8e54;
+  --chart-12: #a544d6;
+  --chart-other: #7d7a94;
+  --chart-grid: #2b2850;
+  --track: #2b2850;
+
+  /* One-way scale, low to high */
+  --heat-1: #01343e;
+  --heat-2: #045160;
+  --heat-3: #007184;
+  --heat-4: #1291a9;
+  --heat-5: #00b4d1;
+  --heat-6: #5ad3ef;
+  --heat-7: #aeeeff;
+
+  /* Two-way scale, below (cyan) through the middle to above (pink) */
+  --diverge-1: #4cd1ee;
+  --diverge-2: #44acc4;
+  --diverge-3: #3c899b;
+  --diverge-4: #326874;
+  --diverge-5: #3a3a42;
+  --diverge-6: #993951;
+  --diverge-7: #be4966;
+  --diverge-8: #e55a7c;
+  --diverge-9: #ff7997;
+
+  /* Log levels, as text on bg or bg-dark */
+  --log-fatal: #ff5a4a;
+  --log-error: #ff7a6b;
+  --log-warn: #ffc043;
+  --log-notice: #7fdcee;
+  --log-info: #7eadff;
+  --log-debug: #c9a2ff;
+  --log-trace: #a5a7ae;
+  --log-none: #8f8ca6;
+
+  /* Shape: squared, flat, no shadows */
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 6px;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-dialog: 0 14px 40px rgba(0,0,0,0.6);
+}
+[data-theme="night-shift-light"] {
+  color-scheme: light;
+  /* Surfaces: page, panel, raised panel, hovered or chosen */
+  --bg-dark: #d2cde1;
+  --bg: #dedaea;
+  --bg-raised: #ebe8f4;
+  --bg-light: #ebe8f4;
+  --bg-hover: #d1ccdf;
+  --side: #14122a;
+  --side-text: #f1f1ee;
+
+  /* Lines. border-control is the only one with 3:1, so use it for inputs and buttons */
+  --border-muted: #bebace;
+  --border: #a5a1bd;
+  --border-control: #726e95;
+  --highlight: #f4f3f9;
+
+  /* Text: strong, soft, muted. Use heading-small for small panel headings */
+  --text: #14122a;
+  --text-soft: #37344f;
+  --text-muted: #55526f;
+  --heading-small: #006074;
+  --link: #006074;
+
+  /* Accents: cyan for links and what is active, pink for the mark on the chosen item */
+  --primary: #006074;
+  --secondary: #ab1155;
+  --on-fill: #ffffff;
+
+  /* The one main button on a page */
+  --action: #14122a;
+  --on-action: #ffffff;
+
+  /* Focus and selection */
+  --focus: #14122a;
+  --select-bg: #cde0e8;
+  --select-border: #006074;
+  --select-mark: #ab1155;
+  --text-selection: #f6c6dc;
+
+  /* Status. text: words and icons. fill: badges and dots, with on-status on top. soft: panel background, with normal text or the status text on top */
+  --good-text: #0a6637;
+  --good-fill: #0a7a3f;
+  --good-soft: #d1e5d9;
+  --good-border: #7dbb98;
+  --warning-text: #7a5000;
+  --warning-fill: #8a5a00;
+  --warning-soft: #eee0c1;
+  --warning-border: #cda34e;
+  --critical-text: #a81a2c;
+  --critical-fill: #b3142b;
+  --critical-soft: #eed5d3;
+  --critical-border: #dd8c8a;
+  --info-text: #2354ac;
+  --info-fill: #2456c4;
+  --info-soft: #d4dcee;
+  --info-border: #8fabe0;
+  --neutral-text: #55526f;
+  --neutral-fill: #66637f;
+  --neutral-soft: #cfccda;
+  --neutral-border: #a9a6bf;
+  --on-status: #ffffff;
+
+  /* Shared Breadly names for the same states */
+  --good: #0a6637;
+  --warn: #7a4f00;
+  --error: #a81a2c;
+  --critical: #af142a;
+  --success: #13653c;
+  --warning: #745200;
+  --danger: #97382f;
+  --info: #32569c;
+
+  /* Chart series, in this order. chart-other gathers the rest */
+  --chart-1: #0a7d9d;
+  --chart-2: #cf3075;
+  --chart-3: #7f62be;
+  --chart-4: #737731;
+  --chart-5: #853941;
+  --chart-6: #ab46c1;
+  --chart-7: #4b4d8e;
+  --chart-8: #4e5d04;
+  --chart-9: #3068f4;
+  --chart-10: #a318a3;
+  --chart-11: #aa5d4e;
+  --chart-12: #6620be;
+  --chart-other: #737088;
+  --chart-grid: #c5c1d4;
+  --track: #c0bcd1;
+
+  /* One-way scale, low to high */
+  --heat-1: #b3dfeb;
+  --heat-2: #7bcfe4;
+  --heat-3: #3dbbd5;
+  --heat-4: #029bb5;
+  --heat-5: #097b90;
+  --heat-6: #005d6d;
+  --heat-7: #00404c;
+
+  /* Two-way scale, below (cyan) through the middle to above (pink) */
+  --diverge-1: #056374;
+  --diverge-2: #288498;
+  --diverge-3: #5da4b6;
+  --diverge-4: #8bc6d4;
+  --diverge-5: #d0ceda;
+  --diverge-6: #f29fb2;
+  --diverge-7: #dd7790;
+  --diverge-8: #c74c70;
+  --diverge-9: #af0e52;
+
+  /* Log levels, as text on bg or bg-dark */
+  --log-fatal: #af142a;
+  --log-error: #a81a2c;
+  --log-warn: #7a5000;
+  --log-notice: #006074;
+  --log-info: #2354ac;
+  --log-debug: #6620be;
+  --log-trace: #55526f;
+  --log-none: #58556d;
+
+  /* Shape: squared, flat, no shadows */
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 6px;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-dialog: 0 12px 40px rgba(20,18,42,0.25);
+}
+
+/* Breadly Studios components. Every color, size and time comes from the tokens. */
+.br-page{margin:0;background:var(--bg-dark);color:var(--text);font:400 16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+.br-page *{box-sizing:border-box}
+.br-page :focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
+.br-muted{color:var(--text-muted)}
+.br-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+.br-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:40px;padding:var(--space-8) var(--space-16);border:1px solid var(--border-control);border-radius:var(--radius-md);background:var(--bg-light);color:var(--text);font:700 15px/1.2 var(--font-sans);cursor:pointer;transition:border-color var(--time-fast) var(--ease-standard),background-color var(--time-fast) var(--ease-standard),transform var(--time-press) var(--ease-standard)}
+.br-btn:hover{border-color:var(--primary)}
+.br-btn:active{transform:scale(.97)}
+.br-btn.main{background:var(--action);border-color:var(--action);color:var(--on-action)}
+.br-btn.main:hover{background:color-mix(in oklab,var(--action) 88%,var(--text))}
+.br-btn.soft{border-color:color-mix(in oklab,var(--primary) 14%,var(--bg));background:color-mix(in oklab,var(--primary) 14%,var(--bg));color:var(--primary)}
+.br-btn.soft:hover{border-color:var(--primary)}
+.br-btn.danger{border-color:var(--error);background:var(--bg);color:var(--error)}
+.br-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+@media (pointer:coarse){.br-btn{min-height:48px}}
+
+.br-card{display:block;background:var(--bg);border:1px solid var(--border-muted);border-top-color:var(--highlight);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:var(--space-16);color:var(--text);text-decoration:none}
+.br-card h3{margin:0;font:700 16px/1.35 var(--font-sans)}
+.br-card p{margin:var(--space-4) 0 0;color:var(--text-muted);font-size:14px;line-height:1.45}
+a.br-card{transition:transform .3s var(--ease-lift),box-shadow .3s,background-color var(--time-fast)}
+a.br-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);background:var(--bg-light)}
+
+.br-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--space-16) var(--space-24);margin:0}
+.br-stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.br-stats dt{color:var(--text-muted);font-size:13px;line-height:1.35}
+.br-stats dd{margin:0;font:700 26px/1.25 var(--font-sans)}
+
+.br-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
+.br-table th,.br-table td{text-align:left;padding:var(--space-8) var(--space-12);border-bottom:1px solid var(--border-muted)}
+.br-table th{color:var(--text-muted);font-weight:700}
+.br-table tbody tr:hover{background:var(--bg-light)}
+.br-table .num{text-align:right;font-variant-numeric:tabular-nums}
+
+.br-status{display:inline-flex;align-items:center;gap:var(--space-8);font-size:14px;line-height:1.35}
+.br-status i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;flex:none}
+.br-status svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.br-status.good i{color:var(--good);background:color-mix(in oklab,var(--good) 18%,var(--bg))}
+.br-status.warn i{color:var(--on-fill);background:var(--warn)}
+.br-status.critical i{color:var(--on-fill);background:var(--critical)}
+.br-status.critical{font-weight:700}
+.br-status.unknown i{color:var(--text-muted);background:var(--bg-light)}
+
+.br-notice{display:flex;align-items:center;gap:var(--space-12);padding:var(--space-12) var(--space-16);border:1px solid color-mix(in oklab,var(--tone) 55%,var(--bg));border-radius:var(--radius-md);background:color-mix(in oklab,var(--tone) 14%,var(--bg));font-size:15px;line-height:1.45}
+.br-notice .br-icon{color:var(--tone)}
+.br-notice.danger{--tone:var(--danger)}.br-notice.warning{--tone:var(--warning)}.br-notice.success{--tone:var(--success)}.br-notice.info{--tone:var(--info)}
+
+.br-side{display:flex;flex-direction:column;gap:var(--space-4);width:248px;padding:var(--space-12);background:var(--side);color:var(--side-text)}
+.br-side a{display:flex;align-items:center;gap:var(--space-12);min-height:40px;padding:var(--space-8) var(--space-12);border-radius:var(--radius-md);color:inherit;text-decoration:none;font-size:15px;line-height:1.35}
+.br-side a:hover{background:color-mix(in oklab,var(--side-text) 9%,var(--side))}
+.br-side a[aria-current]{background:var(--toast);color:var(--on-toast);font-weight:700}
+.br-side .studio{display:flex;align-items:center;gap:var(--space-8);margin-top:var(--space-24);font-size:13px}
+.br-side .studio img{width:28px;height:28px}
+
+.br-tabs{display:flex;gap:var(--space-24);border-bottom:1px solid var(--border-muted)}
+.br-tabs a{display:flex;align-items:center;min-height:44px;color:var(--text-muted);font-weight:700;font-size:15px;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.br-tabs a:hover{color:var(--text)}
+.br-tabs a[aria-current]{color:var(--text);border-color:var(--primary)}
+.br-segmented{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border-control);border-radius:var(--radius-md);background:var(--bg)}
+.br-segmented button{min-height:36px;padding:var(--space-4) var(--space-16);border:0;border-radius:var(--radius-sm);background:none;color:var(--text-muted);font:400 15px/1.2 var(--font-sans);cursor:pointer}
+.br-segmented button[aria-pressed="true"]{background:color-mix(in oklab,var(--primary) 20%,var(--bg));color:var(--text);font-weight:700}
+
+.br-field{display:grid;gap:var(--space-4);font-size:14px;color:var(--text-muted)}
+.br-field input,.br-field select{min-height:44px;width:100%;padding:var(--space-8) var(--space-12);border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font:400 16px/1.4 var(--font-sans)}
+.br-field input::placeholder{color:var(--text-muted);opacity:1}
+.br-field .help{font-size:13px}
+.br-field.bad input{border-color:var(--error)}
+.br-field.bad .help{color:var(--error)}
+
+.br-empty{display:grid;justify-items:center;gap:var(--space-8);padding:var(--space-32) var(--space-16);border:1px dashed var(--border-control);border-radius:var(--radius-lg);text-align:center;color:var(--text-muted);font-size:15px}
+.br-empty strong{color:var(--text)}
+
+.br-sign{display:inline-flex;align-items:center;gap:10px;padding:6px 24px 6px 6px;border:2px solid var(--bark);border-radius:11px;color:var(--cream);font:700 22px/1 var(--font-sans);text-shadow:0 2px 0 var(--bark);box-shadow:inset 0 1px 0 rgba(255,226,176,.35),0 2px 6px rgba(0,0,0,.35);background:radial-gradient(circle at calc(100% - 7px) 7px,#2a2c31 2px,transparent 2.6px),radial-gradient(circle at calc(100% - 7px) calc(100% - 7px),#2a2c31 2px,transparent 2.6px),repeating-linear-gradient(1.5deg,rgba(50,22,6,.2) 0 1px,transparent 1px 4px,rgba(255,220,160,.05) 4px 5px,transparent 5px 9px),linear-gradient(var(--wood-light),var(--wood-dark))}
+.br-sign img{width:36px;height:36px}
+.br-forest{position:relative;background:radial-gradient(circle at 50% 42%,var(--forest-glow),var(--forest) 60%,var(--forest-edge));overflow:hidden}
+.br-forest .trees{position:absolute;inset:auto 0 0;width:100%;height:55%;object-fit:cover;object-position:bottom}
+
+.br-scene{--hue:172;background:radial-gradient(ellipse at 15% 0,oklch(.22 .045 var(--hue)),transparent 55%),oklch(.11 .015 var(--hue));color:oklch(.95 .025 var(--hue));padding:var(--space-24);min-height:230px}
+.br-scene header{display:flex;justify-content:space-between;color:oklch(.76 .035 var(--hue));font-size:15px}
+.br-scene header b{font-weight:400;color:oklch(.8 .11 var(--hue))}
+.br-scene .hero{font:400 96px/1 var(--font-sans);letter-spacing:-.03em;margin:var(--space-24) 0 var(--space-8)}
+.br-scene p{margin:0;color:oklch(.76 .035 var(--hue))}
+
+/* Night Shift: squared, flat, chosen items marked in cyan and pink */
+:is([data-theme^="night-shift"],:where(:root:not([data-theme]))){--radius-sm:3px;--radius-md:3px;--radius-lg:3px;--radius-xl:6px;--shadow-card:none;--shadow-hover:none}
+:is([data-theme^="night-shift"],:where(:root:not([data-theme]))) :focus-visible{outline:2px solid var(--text)}
+:is([data-theme^="night-shift"],:where(:root:not([data-theme]))) a.br-card:hover{transform:none;border-color:var(--primary)}
+:is([data-theme="night-shift"],:where(:root:not([data-theme]))) .br-side a[aria-current]{background:#252147;color:var(--side-text);box-shadow:inset 0 0 0 1px var(--primary),inset 4px 0 var(--secondary)}
+[data-theme="night-shift-light"] .br-side a[aria-current]{background:#322d5c;color:var(--side-text);box-shadow:inset 0 0 0 1px #18c8e8,inset 4px 0 #ff3d8b}
+.br-split{text-shadow:-2px 0 rgba(255,61,139,.82),2px 0 rgba(24,200,232,.82)}
+
+@media (prefers-reduced-motion:reduce){.br-page *{transition:none!important;animation:none!important}a.br-card:hover,.br-btn:active{transform:none}}
+
+/* The scenery behind a page: a city across a lake for Night Shift, the pines for Breadly Forest, and a sky
+   from the top of the page to its foot. The city and the pines have room of their own under the content, so
+   only the sky and its small stars are ever behind text. The city is pixel art: one pixel of it is
+   --backdrop-pixel on the page, a whole number so that all of them are equally large. */
+.br-backdrop{--backdrop-pixel:2px;--backdrop-height:calc(var(--backdrop-pixel)*160);box-sizing:border-box;min-height:100vh;padding-bottom:var(--backdrop-height);background-color:var(--bg-dark);image-rendering:pixelated}
+/* Only the scenery has hard pixels, not the pictures on the page. */
+:where(.br-backdrop)>*{image-rendering:auto}
+@media (max-height:560px){.br-backdrop{--backdrop-pixel:1px}}
+@media (min-height:1240px) and (min-width:1200px){.br-backdrop{--backdrop-pixel:3px}}
+@media (min-height:1900px) and (min-width:1200px){.br-backdrop{--backdrop-pixel:4px}}
+.br-backdrop{background:url(images/backdrop-night-shift.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space.png) top/calc(var(--backdrop-pixel)*1280) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.12 + var(--backdrop-pixel)*-9.12)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.24 + var(--backdrop-pixel)*-6.24)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.36 + var(--backdrop-pixel)*-3.36)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.48 + var(--backdrop-pixel)*-0.48)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-5.png) 0 calc((100% - var(--backdrop-height))*0.6 + var(--backdrop-pixel)*2.4)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-6.png) 0 calc((100% - var(--backdrop-height))*0.72 + var(--backdrop-pixel)*5.28)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-7.png) 0 calc((100% - var(--backdrop-height))*0.84 + var(--backdrop-pixel)*8.16)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-8.png) 0 calc((100% - var(--backdrop-height))*0.95 + var(--backdrop-pixel)*10.8)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#030208 0 calc((100% - var(--backdrop-height))*0.12),#05040f calc((100% - var(--backdrop-height))*0.12) calc((100% - var(--backdrop-height))*0.24),#080617 calc((100% - var(--backdrop-height))*0.24) calc((100% - var(--backdrop-height))*0.36),#0b081f calc((100% - var(--backdrop-height))*0.36) calc((100% - var(--backdrop-height))*0.48),#0e0a27 calc((100% - var(--backdrop-height))*0.48) calc((100% - var(--backdrop-height))*0.6),#110d2f calc((100% - var(--backdrop-height))*0.6) calc((100% - var(--backdrop-height))*0.72),#140f36 calc((100% - var(--backdrop-height))*0.72) calc((100% - var(--backdrop-height))*0.84),#17113d calc((100% - var(--backdrop-height))*0.84) calc((100% - var(--backdrop-height))*0.95),#1b1345 calc((100% - var(--backdrop-height))*0.95) 100%) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="night-shift-light"] .br-backdrop,.br-backdrop[data-theme="night-shift-light"]{background:url(images/backdrop-night-shift-light.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space-light.png) top/calc(var(--backdrop-pixel)*1280) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-light-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.22 + var(--backdrop-pixel)*-6.72)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.45 + var(--backdrop-pixel)*-1.2)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.68 + var(--backdrop-pixel)*4.32)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.92 + var(--backdrop-pixel)*10.08)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#c8d3f0 0 calc((100% - var(--backdrop-height))*0.22),#cacff0 calc((100% - var(--backdrop-height))*0.22) calc((100% - var(--backdrop-height))*0.45),#cccdef calc((100% - var(--backdrop-height))*0.45) calc((100% - var(--backdrop-height))*0.68),#cfcaed calc((100% - var(--backdrop-height))*0.68) calc((100% - var(--backdrop-height))*0.92),#d2c7ea calc((100% - var(--backdrop-height))*0.92) 100%) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="forest-dark"] .br-backdrop,.br-backdrop[data-theme="forest-dark"],[data-theme="dark"] .br-backdrop,.br-backdrop[data-theme="dark"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-dark.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#000403 0%,#05110c 40%,#0b1c15 75%,#1a3022 100%) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="forest-light"] .br-backdrop,.br-backdrop[data-theme="forest-light"],[data-theme="light"] .br-backdrop,.br-backdrop[data-theme="light"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-light.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#dcece6 0%,#d8e9e3 55%,#cfe1d5 80%,#bfd6bf 100%) 0 0/auto no-repeat var(--bg-dark)}
+@media print{.br-backdrop.br-backdrop{background:none;padding-bottom:0}}
