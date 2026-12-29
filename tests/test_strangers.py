@@ -36,8 +36,7 @@ def test_a_wrong_code_ends_the_pairing(tmp_path: Path, media_folder: Path) -> No
         async with running(fake, make_config(fake, tmp_path)) as app:
             await until(lambda: app.app._healthy())
             bridge, port = app.app._homekit, app.config.homekit_port
-            # HAP-python answers an error 500 without any TLV.
-            with pytest.raises((PairingRefused, ValueError)):
+            with pytest.raises(PairingRefused):
                 await pair(APP, port, bridge.pin, spoil_proof=True)
             assert not bridge.paired
             await pair(APP, port, bridge.pin)
@@ -52,7 +51,7 @@ def test_a_removed_phone_is_cut_off(tmp_path: Path, media_folder: Path) -> None:
         fake = FakeProtect(media_folder)
         await fake.start()
         async with running(fake, make_config(fake, tmp_path, recording=True)) as app:
-            await until(lambda: app.app._healthy())
+            await until(lambda: streams_known(app), 60)
             owner = await pair_and_connect(app)
             bridge = app.app._homekit
             driver: Any = bridge._driver
@@ -68,7 +67,6 @@ def test_a_removed_phone_is_cut_off(tmp_path: Path, media_folder: Path) -> None:
             guest = Controller(guest_identity)
             await guest.connect(APP, app.config.homekit_port)
             yard = (await guest.accessories())["Test Yard"]
-            await until(lambda: streams_known(app), 60)
             await guest.enable_recording(yard, (1280, 720, 30))
             recording = asyncio.create_task(guest.record(yard, 40))
             camera: Any = next(a for a in bridge.accessories.values() if a.aid == yard.aid)

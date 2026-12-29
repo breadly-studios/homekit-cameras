@@ -285,7 +285,7 @@ wheels = [
 
 [[package]]
 name = "hap-python"
-version = "6.0.1"
+version = "6.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chacha20poly1305-reuseable" },
@@ -294,14 +294,14 @@ dependencies = [
     { name = "pylibsrtp" },
     { name = "zeroconf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/62/7f6c55baab9906e3df9c5adf1678cfa7081d81a038360c9a0b4353d46392/hap_python-6.0.1.tar.gz", hash = "sha256:7a75d15ce880b66ad5362ce0c19d89b6cd7e109e3d2c3d3f0dcdb1bb6a109d26", size = 716647, upload-time = "2026-12-14T10:40:03.101Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1e/e9/f6d3202ed2345bee2fa91fee078f18ac2e3d00453f6fdadca154888496ee/hap_python-6.0.3.tar.gz", hash = "sha256:2d6bc350e7f9199925674fec5620b7d215718f4b5331a799a427c9d7790edcc0", size = 719909, upload-time = "2026-12-29T14:18:57.848Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/8f/aada320089a1e88941626e8aa24c2a2971bc957c6b284d7052726f0c5669/hap_python-6.0.1-py3-none-any.whl", hash = "sha256:03fecf5147656490ee1a39ce154b1fa80f8752e895e820c586d01c8da2651965", size = 504556, upload-time = "2026-12-14T10:40:01.218Z" },
+    { url = "https://files.pythonhosted.org/packages/36/ee/44717152724c433db08ba34b427100abda5580acd0aa6efa0cf39d079606/hap_python-6.0.3-py3-none-any.whl", hash = "sha256:39fd3188801b1028ab01a93c0ecb9f34541db81a412cce13615db631574c1b37", size = 505716, upload-time = "2026-12-29T14:18:56.397Z" },
 ]
 
 [[package]]
 name = "homekit-cameras"
-version = "0.6.1"
+version = "0.6.2"
 source = { editable = "." }
 dependencies = [
     { name = "hap-python" },
@@ -319,7 +319,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hap-python", specifier = "==6.0.1" },
+    { name = "hap-python", specifier = "==6.0.3" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "pylibsrtp", specifier = "==1.2.0" },
     { name = "zeroconf", specifier = "==0.154.1" },

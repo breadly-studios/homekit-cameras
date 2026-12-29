@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
-import hashlib
 import io
 import ipaddress
 import json
@@ -25,8 +24,6 @@ from pyhap.accessory_driver import AccessoryDriver
 from pyhap.const import CATEGORY_BRIDGE
 from pyhap.hds_recording import RecordingPacket
 from pyhap.hksv_recording import AudioSampleRate, SelectedRecordingConfiguration
-from pyhap.hsrp import Server as SrpServer
-from pyhap.params import get_srp_context
 
 from . import statefile
 from .config import Config
@@ -524,24 +521,6 @@ class Connections(dict[Any, Any]):
                 connection.close()
 
 
-class ProvenSrp(SrpServer):  # type: ignore[misc]
-    """Has a key only for a phone that has proved to know the pairing code.
-
-    HAP-python keeps the key after a wrong proof. The last step of the pairing
-    would then tell an attacker whether a guess is right, as often as they
-    like, because the limit counts only wrong proofs.
-    """
-
-    def set_A(self, bytes_A: bytes) -> None:
-        self.Kb = None
-        super().set_A(bytes_A)
-        self.Kb = None
-
-    def verify(self, M: bytes) -> Any | None:
-        self.Kb = None
-        return super().verify(M)
-
-
 class Driver(AccessoryDriver):  # type: ignore[misc]
     """Says how far a phone gets with pairing, and stores the pairing safely."""
 
@@ -582,9 +561,7 @@ class Driver(AccessoryDriver):  # type: ignore[misc]
 
     def setup_srp_verifier(self) -> None:
         log.info("Pairing: a phone started")
-        # The same as in HAP-python, apart from the class.
-        context = get_srp_context(3072, hashlib.sha512, 16)
-        self._srp_verifier = ProvenSrp(context, b"Pair-Setup", self.state.pincode)
+        super().setup_srp_verifier()
 
     def register_failed_pairing_attempt(self) -> None:
         log.warning("Pairing: the phone sent a wrong code")
