@@ -273,10 +273,14 @@ def test_news_of_a_light_leaves_the_streams_alone(tmp_path: Path) -> None:
         fake: Any = SimpleNamespace(host="127.0.0.1", port=1, stream_port=1, fingerprint=None)
         app = app_module.App(replace(make_config(fake, tmp_path), lights=True))
         task = asyncio.create_task(app._follow_cameras())
+        news = [False]
+        video: Any = SimpleNamespace(follow=lambda: news[0])
+        app._videos["a"] = video
         app._hub._listener.lights_changed()
         await until(lambda: not app._changed.is_set(), 5)
         await asyncio.sleep(0.1)
         assert not app._probe_wanted.is_set()
+        news[0] = True
         app._hub._listener.cameras_changed()
         await until(app._probe_wanted.is_set, 5)
         task.cancel()

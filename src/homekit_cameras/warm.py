@@ -237,6 +237,8 @@ class WarmStream:
         self._relay: RtspRelay | None = None
         self._server: asyncio.Server | None = None
         self._task: asyncio.Task[None] | None = None
+        # Cuts the pause before the next try short.
+        self._wake = asyncio.Event()
         self._clients: set[asyncio.Task[None]] = set()
         self._door = Door()
         self._port = 0
@@ -265,6 +267,10 @@ class WarmStream:
         if self._task is None:
             self._relay = relay
             self._task = asyncio.create_task(self._run())
+
+    def wake(self) -> None:
+        """Try again at once, because the camera is back."""
+        self._wake.set()
 
     async def close(self) -> None:
         if self._server is not None:
@@ -295,6 +301,7 @@ class WarmStream:
         loop = asyncio.get_running_loop()
         while True:
             if (url := self._source()) is None:
+                self.last_error = None
                 await asyncio.sleep(CHECK)
                 continue
             began = loop.time()
@@ -313,11 +320,16 @@ class WarmStream:
             if self.last_error != self._logged:
                 self._logged = self.last_error
                 log.warning("%s: no open stream: %s", self._label(), self.last_error)
-            await asyncio.sleep(delay)
-            delay = min(delay * 2, MAX_RETRY)
+            try:
+                async with asyncio.timeout(delay):
+                    await self._wake.wait()
+                delay = 1.0
+            except TimeoutError:
+                delay = min(delay * 2, MAX_RETRY)
+            self._wake.clear()
 
     async def _read(self, url: str) -> None:
-        """Read until another stream is wanted."""
+        """Read until another stream is wanted and nobody watches this one."""
         assert self._relay is not None  # noqa: S101
         loop = asyncio.get_running_loop()
         writer: asyncio.StreamWriter | None = None
@@ -349,7 +361,7 @@ class WarmStream:
                     connection.keep_alive()
                 if now - checked >= CHECK:
                     checked = now
-                    if self._source() != url:
+                    if not self._readers and self._source() != url:
                         return
                 if not connection.plenty:
                     await asyncio.sleep(GATHER)

@@ -220,6 +220,60 @@ def test_hub_follows_cameras(
     assert API_KEY not in caplog.text
 
 
+def test_a_failed_list_does_not_lose_a_ring(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(hub_module, "REFRESH_INTERVAL", 0.3)
+    monkeypatch.setattr(hub_module, "MAX_RETRY_DELAY", 0.5)
+    rings: list[str] = []
+    motion: list[bool] = []
+
+    async def main() -> None:
+        async with console(tmp_path) as fake:
+            config = make_config(fake, tmp_path)
+            listener = Listener(rang=rings.append, motion_changed=lambda _, on: motion.append(on))
+            hub = Hub(config, listener)
+            task = asyncio.create_task(hub.run())
+            await until(lambda: hub.connected)
+            yard, _, door = fake.cameras
+            sockets = {topic: set(found) for topic, found in fake._sockets.items()}
+            fake.event(yard, "motion", "m1")
+            await until(lambda: motion == [True])
+
+            def lists() -> int:
+                return sum(target.endswith("/cameras") for _, target in fake.requests)
+
+            # One list fails, and someone rings right after it.
+            before = lists()
+            fake.list_status = 503
+            await until(lambda: lists() > before)
+            fake.list_status = 200
+            await asyncio.sleep(0.05)
+            fake.event(door, "ring", "r1")
+            await until(lambda: rings == [door], 5)
+            await until(lambda: lists() > before + 1)
+            assert hub.connected
+            assert motion == [True]
+            assert fake._sockets == sockets, "both subscriptions stay open"
+            assert "Cannot list the cameras" in caplog.text
+
+            # One that keeps failing means that the connection is no good.
+            fake.list_status = 503
+            await until(lambda: not hub.connected, 5)
+            assert motion == [True, False]
+            fake.list_status = 200
+            await until(lambda: hub.connected, 5)
+            # A refused key does not get another chance.
+            before = lists()
+            fake.list_status = 401
+            await until(lambda: not hub.connected, 5)
+            assert lists() == before + 1
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(main, 30)
+
+
 def test_working_streams_survive_a_refused_one(tmp_path: Path) -> None:
     async def main() -> None:
         async with console(tmp_path) as fake:

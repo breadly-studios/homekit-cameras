@@ -223,7 +223,9 @@ seconds) on a busy Intel i5-8259U:
 The traffic is the bit rate of the sharpest streams together. The time to gain
 is half of the time between two keyframes. When a stream breaks off, the app
 opens it again, and until then views start as without the setting. So does a
-stream that is passed on untouched. The setting needs no new pairing.
+stream that is passed on untouched: when `LOW_CPU` does that for the usual view
+of 1080p, the app keeps no stream of that camera open. The setting needs no new
+pairing.
 
 ## Memory
 
@@ -250,7 +252,8 @@ With `HOMEKIT_RECORDING=true` a camera also offers HomeKit Secure Video, which
 needs an iCloud+ plan. Then choose Stream & Allow Recording in the camera's
 settings in the Home app. The app reads one stream per camera all the time and
 keeps the last seconds in memory. It converts while something is recorded; a
-stream is only copied if it has a keyframe at least every 4 seconds.
+stream is only copied if it has a keyframe at least every 4 seconds. The app
+measures that again about once an hour.
 
 You can change this setting at any time. The pairing stays, and so do the
 cameras, motion sensors and doorbells with their numbers, on which rooms and
@@ -317,7 +320,9 @@ hours, so that a console problem does not cost you its room and automations.
 ## When something breaks
 
 - **The console restarts or the network is gone:** the app tries again, at least
-  every 36 seconds. Cameras, rooms and automations stay.
+  every 36 seconds. Cameras, rooms and automations stay. Views that run go on as
+  long as the console still sends video. When a camera is back, the app reads it
+  again at once, so that recordings have their first seconds soon.
 - **A camera drops out during a view:** the picture freezes and goes on in the
   same view when the camera is back within 30 seconds. Then the view ends.
 - **The server gets another address:** the app ends after a minute and Docker

@@ -101,6 +101,8 @@ class Prebuffer:
         self._taps: set[Tap] = set()
         self._task: asyncio.Task[None] | None = None
         self._switch: Callable[[], Source] | None = None
+        # Cuts the pause before the next try short.
+        self._wake = asyncio.Event()
         # The longest time from one fragment to the next.
         self.longest_gap = 0.0
         self.last_error: str | None = None
@@ -118,6 +120,10 @@ class Prebuffer:
         if self._task is None:
             self._task = asyncio.create_task(self._run())
 
+    def wake(self) -> None:
+        """Try again at once, because the camera is back."""
+        self._wake.set()
+
     def renew(self, switch: Callable[[], Source]) -> None:
         """Move to another source as soon as nothing is being recorded.
 
@@ -125,6 +131,10 @@ class Prebuffer:
         then on every recording gets the new stream.
         """
         self._switch = switch
+
+    def stay(self) -> None:
+        """Do not move to another source after all."""
+        self._switch = None
 
     async def stop(self) -> None:
         task, self._task = self._task, None
@@ -168,7 +178,11 @@ class Prebuffer:
             self._forget()
             log.warning("%s: recording buffer stopped: %s", self._label, self.last_error)
             delay = 1.0 if loop.time() - started > 60 else min(delay * 2, MAX_RESTART_DELAY)
-            await asyncio.sleep(delay)
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(delay):
+                    await self._wake.wait()
+                delay = 1.0
+            self._wake.clear()
 
     async def _copy(self, source: Source | None) -> Source | None:
         """Fill the buffer; return the new source if it ended for one."""

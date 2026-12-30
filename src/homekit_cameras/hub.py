@@ -10,7 +10,15 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass, field, replace
 
 from .config import Config
-from .protect import Camera, Light, Message, ProtectClient, ProtectError, TalkSession
+from .protect import (
+    Camera,
+    Light,
+    Message,
+    ProtectAuthError,
+    ProtectClient,
+    ProtectError,
+    TalkSession,
+)
 from .tls import CertificateError, Trust
 from .websocket import WebSocketError
 
@@ -18,6 +26,9 @@ log = logging.getLogger(__name__)
 
 REFRESH_INTERVAL = 300.0
 ERROR_REFRESH = 30.0
+# A new connection costs the events of a few seconds, like a ring at the door.
+# So one is only made after the camera list has failed this often in a row.
+LIST_FAILURES = 3
 MAX_RETRY_DELAY = 30.0
 # If the end of a motion event gets lost, end it after this many seconds.
 MOTION_TIMEOUT = 300.0
@@ -155,12 +166,24 @@ class Hub:
             handle(message)
 
     async def _refresh_regularly(self, client: ProtectClient) -> None:
+        failures = 0
         while True:
-            # Cameras without a stream are asked again sooner.
+            # Cameras without a stream are asked again sooner, and so is a list that failed.
             broken = any(s.error and s.error != NOT_LISTED for s in self.states.values())
-            wait = min(ERROR_REFRESH, REFRESH_INTERVAL) if broken else REFRESH_INTERVAL
-            await asyncio.sleep(wait)
-            await self._refresh(client)
+            soon = failures > 0 or broken
+            await asyncio.sleep(min(ERROR_REFRESH, REFRESH_INTERVAL) if soon else REFRESH_INTERVAL)
+            try:
+                await self._refresh(client)
+                failures = 0
+            except ProtectAuthError:
+                raise
+            except ProtectError as err:
+                failures += 1
+                if failures >= LIST_FAILURES:
+                    raise
+                # Time without a list does not count as missing.
+                self._last_list = None
+                log.warning("Cannot list the cameras, trying again: %s", err)
 
     async def _refresh(self, client: ProtectClient) -> None:
         news = self._light_news

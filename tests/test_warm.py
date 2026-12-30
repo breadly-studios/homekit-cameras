@@ -249,6 +249,52 @@ def test_the_stream_comes_back_and_follows_the_camera(
     run(main, 30)
 
 
+def test_a_stream_that_is_watched_stays_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(warm_module, "CHECK", 0.1)
+
+    async def main() -> None:
+        source: list[str | None] = ["/high"]
+        async with warm(source) as (console, stream):
+            await until(lambda: console.writers)
+            console.send(rtp(0, IDR))
+            await until(lambda: stream.has("/high"))
+            ffmpeg = Ffmpeg()
+            await ffmpeg.join(stream)
+            assert await ffmpeg.packet() == (VIDEO, rtp(0, IDR))
+            for number, wanted in enumerate((None, "/medium"), 1):
+                source[0] = wanted
+                await asyncio.sleep(0.4)
+                console.send(rtp(number, FRAME))
+                assert await ffmpeg.packet() == (VIDEO, rtp(number, FRAME))
+            assert len(console.writers) == 1
+            # Once nobody watches, the other one takes its place.
+            ffmpeg.writer.close()
+            await until(lambda: len(console.writers) == 2, 5)
+            assert "/medium" in console.asked[-1]
+
+    run(main, 20)
+
+
+def test_a_stream_is_opened_at_once_when_the_camera_is_back() -> None:
+    async def main() -> None:
+        attempts: list[float] = []
+
+        class Gone:
+            async def connect(self, url: str) -> None:
+                attempts.append(asyncio.get_running_loop().time())
+                raise OSError("Nobody there")
+
+        stream = WarmStream(lambda: "Yard", lambda: "/high")
+        stream.start(cast(RtspRelay, Gone()))
+        await until(lambda: len(attempts) == 3, 5)  # after 0, 1 and 3 s; the next at 7 s
+        stream.wake()
+        await until(lambda: len(attempts) == 4, 1)
+        await until(lambda: len(attempts) == 5, 2)  # and quickly from there
+        await stream.close()
+
+    run(main, 20)
+
+
 def test_too_much_without_a_keyframe_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(warm_module, "MAX_HELD", 100)
 

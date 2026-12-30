@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import logging
 import os
@@ -27,7 +28,7 @@ from .video import MAX_SCALING, CameraVideo
 log = logging.getLogger(__name__)
 NETWORK_ERRORS = (errno.EADDRINUSE, errno.EADDRNOTAVAIL, errno.ENETUNREACH)
 PROBE_RETRY = 15.0
-PROBE_RETRY_MAX = 900.0
+PROBE_RETRY_MAX = 300.0
 PROBE_CHECK = 300.0
 # The server's address may be away for a moment, so look more than once.
 ADDRESS_CHECK = 20.0
@@ -57,8 +58,9 @@ class App:
         self._config = config
         self._version = version.describe(os.environ)
         self._changed = asyncio.Event()
-        self._cameras_changed = False
         self._probe_wanted = asyncio.Event()
+        # The cameras that came back, or have other streams than before.
+        self._news: set[str] = set()
         self._removed: list[str] = []
         self._removed_lights: list[str] = []
         self._registry = Registry(config.data_path / "cameras.json")
@@ -76,7 +78,7 @@ class App:
         self._hub = Hub(
             config,
             Listener(
-                cameras_changed=self._note_cameras,
+                cameras_changed=self._changed.set,
                 camera_removed=self._removed.append,
                 motion_changed=self._motion_changed,
                 rang=self._rang,
@@ -177,16 +179,12 @@ class App:
 
         self._homekit.add_light(light_id, known, write)
 
-    def _note_cameras(self) -> None:
-        self._cameras_changed = True
-        self._changed.set()
-
     async def _follow_cameras(self) -> None:
         """Bring Apple Home up to date whenever the hub reports a change."""
         while True:
             await self._changed.wait()
             self._changed.clear()
-            look_at_streams, self._cameras_changed = self._cameras_changed, False
+
             await asyncio.to_thread(self._homekit.keep_copy)
             while self._removed:
                 camera_id = self._removed.pop()
@@ -207,11 +205,15 @@ class App:
                     continue
                 if camera_id not in self._videos:
                     await self._offer(camera_id)
+                if self._registry.known[camera_id].doorbell:
+                    self._homekit.offer_doorbell(camera_id)
                 self._offer_talk(camera_id)
             if self._lights is not None:
                 await self._follow_lights(self._lights)
-            # News of a light is no reason to ask for a broken stream again.
-            if look_at_streams:
+            # Other news, like that of a light, are no reason to ask for a
+            # broken stream again.
+            if news := {k for k, video in self._videos.items() if video.follow()}:
+                self._news |= news
                 self._probe_wanted.set()
 
     async def _follow_lights(self, registry: Registry) -> None:
@@ -262,22 +264,31 @@ class App:
 
     async def _probe_streams(self) -> None:
         """Look at new streams, one camera at a time to spare the console."""
-        retry = PROBE_RETRY
+        clock = asyncio.get_running_loop().time
+        # A stream that could not be read is tried again, less and less often:
+        # the time of the next try, and the pause after that.
+        waiting: dict[str, tuple[float, float]] = {}
         while True:
-            # A stream that could not be read is tried again, less and less often.
-            complete = all(video.probed for video in self._videos.values())
-            try:
-                async with asyncio.timeout(PROBE_CHECK if complete else retry):
-                    await self._probe_wanted.wait()
-                retry = PROBE_RETRY
-            except TimeoutError:
-                retry = PROBE_RETRY if complete else min(retry * 2, PROBE_RETRY_MAX)
             self._probe_wanted.clear()
-            for video in list(self._videos.values()):
-                try:
-                    await video.probe()
-                except Exception:
-                    log.exception("%s: cannot look at the streams", video.name)
+            for camera_id, video in list(self._videos.items()):
+                if camera_id in self._news:
+                    self._news.discard(camera_id)
+                    waiting.pop(camera_id, None)
+                due, pause = waiting.pop(camera_id, (0.0, PROBE_RETRY))
+                if clock() >= due:
+                    try:
+                        await video.probe()
+                    except Exception:
+                        log.exception("%s: cannot look at the streams", video.name)
+                    if video.probed:
+                        continue
+                    due, pause = clock() + pause, min(pause * 2, PROBE_RETRY_MAX)
+                waiting[camera_id] = due, pause
+            waiting = {k: v for k, v in waiting.items() if k in self._videos}
+            wait = min([PROBE_CHECK, *(due - clock() for due, _ in waiting.values())])
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(max(wait, 0)):
+                    await self._probe_wanted.wait()
 
     def _motion_changed(self, camera_id: str, active: bool) -> None:
         if active and (video := self._videos.get(camera_id)) is not None:

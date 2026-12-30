@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from bad_link import APP, PHONE, BadLink, Link
 from conftest import Running, free_port, make_config, run, running, until
@@ -22,7 +23,7 @@ from fake_protect import server as fake_server
 from pyhap import tlv
 from test_end_to_end import idle, pair_and_connect
 
-from homekit_cameras import homekit, statefile, websocket
+from homekit_cameras import homekit, protect, statefile, websocket
 from homekit_cameras import hub as hub_module
 from homekit_cameras.config import Config
 from homekit_cameras.registry import Known
@@ -97,6 +98,8 @@ def test_the_hub_comes_back_from_everything(
         return await connect(cls, *args, **options, idle=0.3)
 
     monkeypatch.setattr(websocket.WebSocket, "connect", classmethod(impatient))
+    # It takes several lists without an answer until the hub connects again.
+    monkeypatch.setattr(protect, "TIMEOUT", httpx.Timeout(2.0))
     key = fake_server.API_KEY
 
     async def main() -> None:

@@ -251,12 +251,12 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
             firmware_revision="1.0",
         )
         self._motion = None if recording else self._add_plain_motion_sensor()
+        self._ring: Any = None
+        # Where the numbers begin that were kept for a doorbell.
+        self._doorbell_place: int | None = None
         # Added last, so the numbers of the other services never move.
-        self._ring = None
         if known.doorbell:
-            doorbell = self.add_preload_service("Doorbell")
-            self.set_primary_service(doorbell)
-            self._ring = doorbell.get_characteristic("ProgrammableSwitchEvent")
+            self.offer_doorbell()
 
     def _add_plain_motion_sensor(self) -> Any:
         """Add the motion sensor that otherwise comes with the recording services.
@@ -272,6 +272,24 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         self._skip_numbers("DataStreamTransportManagement", 0)
         return sensor.get_characteristic("MotionDetected")
 
+    def offer_doorbell(self) -> bool:
+        """Offer a doorbell button. Return whether it is new.
+
+        It gets the same numbers whether it is known from the start or found
+        later, when the speaker may already come after its place.
+        """
+        if self._ring is not None:
+            return False
+        numbers = self.iid_manager
+        after = numbers.counter
+        if self._doorbell_place is not None:
+            numbers.counter = self._doorbell_place
+        doorbell = self.add_preload_service("Doorbell")
+        numbers.counter = max(after, numbers.counter)
+        self.set_primary_service(doorbell)
+        self._ring = doorbell.get_characteristic("ProgrammableSwitchEvent")
+        return True
+
     def offer_talk(self, talk: Talk) -> None:
         """Let phones talk through this camera.
 
@@ -283,6 +301,7 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
             return
         self._talk = talk
         if self._ring is None:
+            self._doorbell_place = self.iid_manager.counter
             self._skip_numbers("Doorbell", 0)
         self.add_preload_service("Speaker").configure_char("Mute", value=False)
         self.support_talkback = True
@@ -817,6 +836,11 @@ class HomeKit:
         if accessory is not None:
             del self._bridge.accessories[accessory.aid]
             await accessory.stop()
+            self._driver.config_changed()
+
+    def offer_doorbell(self, camera_id: str) -> None:
+        """Offer the button of a camera that is offered already."""
+        if self.accessories[camera_id].offer_doorbell() and self._started:
             self._driver.config_changed()
 
     def offer_talk(self, camera_id: str, talk: Talk) -> None:

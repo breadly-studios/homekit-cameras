@@ -38,6 +38,7 @@ class Streams:
         self.working = working
         self.measuring = asyncio.Event()
         self.measuring.set()
+        self.interval = 2.0
         monkeypatch.setattr(ffmpeg, "probe", self._probe)
         monkeypatch.setattr(ffmpeg, "keyframe_interval", self._keyframe_interval)
 
@@ -48,7 +49,7 @@ class Streams:
 
     async def _keyframe_interval(self, url: str) -> float:
         await self.measuring.wait()
-        return 2.0
+        return self.interval
 
 
 def make_video(config: Config | None = None) -> CameraVideo:
@@ -121,6 +122,169 @@ def test_the_buffer_moves_up_only_when_ready(monkeypatch: pytest.MonkeyPatch) ->
         await video.close()
 
     run(main, 5)
+
+
+def test_an_open_stream_does_not_depend_on_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def main() -> None:
+        Streams(monkeypatch, high=HIGH, medium=MEDIUM)
+        video = make_video()
+        await video.probe()
+        assert video._warm_source() == "high"
+        video._hub.connected = False
+        assert video._warm_source() == "high", "the video goes on"
+        state = video._hub.states["a"]
+        state.camera = replace(state.camera, state="DISCONNECTED")
+        assert video._warm_source() is None
+
+    run(main, 5)
+
+
+@pytest.mark.parametrize(
+    ("high", "low_cpu", "expected"),
+    [(HIGH, False, "high"), (HIGH, True, None), (replace(HIGH, codec="hevc"), True, None)],
+)
+def test_a_stream_that_no_view_would_read_is_not_kept_open(
+    monkeypatch: pytest.MonkeyPatch, high: StreamInfo, low_cpu: bool, expected: str | None
+) -> None:
+    """With ``low_cpu`` views get a copy, and that never comes from the open stream."""
+
+    async def main() -> None:
+        streams = Streams(monkeypatch, high=high, medium=MEDIUM)
+        video = make_video(Config("192.0.2.1", "key", low_cpu=low_cpu))
+        await video.probe()
+        assert video._warm_source() == expected
+        if low_cpu:
+            # Nothing here can be copied, so views convert the sharpest one.
+            hevc = replace(HIGH, codec="hevc")
+            streams.working |= {"high": hevc, "medium": replace(MEDIUM, codec="hevc")}
+            video._looked.clear()
+            await video.probe()
+            assert video._warm_source() == "high"
+
+    run(main, 5)
+
+
+@pytest.mark.parametrize("low_cpu", [False, True])
+def test_the_keyframes_are_measured_again(monkeypatch: pytest.MonkeyPatch, low_cpu: bool) -> None:
+    """Someone changes the camera in Protect, and its stream does not even break off."""
+
+    async def main() -> None:
+        streams = Streams(monkeypatch, high=HIGH)
+        video = make_video(Config("192.0.2.1", "key", recording=True, low_cpu=low_cpu))
+        video._hub.states["a"].streams = {"high": "high"}
+        monkeypatch.setattr(Prebuffer, "running", True)
+
+        def copied() -> bool:
+            assert video._buffered is not None
+            quality, info = video._buffered
+            choice = video._recording_choice({quality: info}, 1920, 1080)
+            return choice is not None and choice.copy
+
+        await video._buffer_source()
+        assert copied()
+        for interval, expected in ((9.0, False), (2.0, True)):
+            streams.interval = interval
+            await video.probe()
+            await asyncio.sleep(0.01)
+            assert copied() != expected, "it was looked at just now"
+            video._looked.clear()
+            await video.probe()
+            await until(lambda expected=expected: copied() == expected, 2)  # type: ignore[misc]
+
+        # The buffer does not wait for that when the stream only broke off.
+        streams.interval = 9.0
+        streams.measuring.clear()
+        async with asyncio.timeout(1):
+            await video._buffer_source()
+        assert copied()
+        streams.measuring.set()
+        await until(lambda: not copied(), 2)
+        await video.close()
+
+    run(main, 10)
+
+
+def test_a_planned_switch_is_withdrawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """While a recording runs, the better stream can turn out to be broken again."""
+
+    async def main() -> None:
+        streams = Streams(monkeypatch, medium=MEDIUM)
+        video = make_video()
+        monkeypatch.setattr(Prebuffer, "running", True)
+        await video._buffer_source()
+        streams.working["high"] = HIGH
+        await video.probe()
+        await until(lambda: video.buffer._switch is not None)
+        del streams.working["high"]
+        video._looked.clear()
+        await video.probe()
+        await until(lambda: video.buffer._switch is None)
+        assert video._buffered is not None
+        assert video._buffered[0] == "medium"
+        await video.close()
+
+    run(main, 5)
+
+
+@pytest.mark.parametrize("error", [None, FfmpegError("ffprobe took too long")])
+def test_a_stream_that_cannot_be_measured_is_spared(
+    monkeypatch: pytest.MonkeyPatch, error: FfmpegError | None
+) -> None:
+    async def main() -> None:
+        Streams(monkeypatch, high=HIGH)
+        video = make_video()
+        video._hub.states["a"].streams = {"high": "high"}
+        monkeypatch.setattr(Prebuffer, "running", True)
+        await video._buffer_source()
+        tries = 0
+
+        async def fail(url: str) -> float | None:
+            nonlocal tries
+            tries += 1
+            if error is not None:
+                raise error
+            return None
+
+        monkeypatch.setattr(ffmpeg, "keyframe_interval", fail)
+        video._looked.clear()
+        for _ in range(3):
+            await video.probe()
+            await asyncio.sleep(0.01)
+        assert tries == 1, "again only after the next look"
+        assert video.probed
+        assert video._buffered == ("high", replace(HIGH, keyframe_interval=2.0))
+        await video.close()
+
+    run(main, 5)
+
+
+def test_the_buffer_starts_at_once_when_the_camera_is_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def main() -> None:
+        video = make_video()
+        attempts: list[float] = []
+
+        async def gone() -> recorder.Source:
+            attempts.append(asyncio.get_running_loop().time())
+            raise FfmpegError("Nobody there")
+
+        monkeypatch.setattr(video.buffer, "_source", gone)
+        assert video.follow(), "it is new"
+        assert not video.follow()
+        state = video._hub.states["a"]
+        state.camera = replace(state.camera, state="DISCONNECTED")
+        assert video.follow()
+        assert not video.follow()
+        video.buffer.start()
+        await until(lambda: len(attempts) == 2, 5)  # after 0 and 2 s; the next at 6 s
+        state.camera = replace(state.camera, state=CONNECTED)
+        assert video.follow()
+        await until(lambda: len(attempts) == 3, 1)
+        await until(lambda: len(attempts) == 4, 3)  # and quickly from there
+        await video.close()
+
+    run(main, 15)
 
 
 class FakeProcess:

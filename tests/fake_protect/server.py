@@ -136,6 +136,8 @@ class FakeProtect:
         self.port = 0
         self.stream_port = 0
         self.refuse_streams = False
+        # What the camera list answers with. Anything but 200 is a failure.
+        self.list_status = 200
         self.requests: list[tuple[str, str]] = []
         self.broken = False
         self._silent = asyncio.Event()
@@ -157,6 +159,9 @@ class FakeProtect:
         self._rtsp = RtspServer(self._find_clip, self._context)
         await self._rtsp.start(self.host, self.stream_port)
         self.stream_port = self._rtsp.port
+        await self.start_api()
+
+    async def start_api(self) -> None:
         self._server = await asyncio.start_server(
             self._serve, self.host, self.port, ssl=self._context
         )
@@ -169,10 +174,14 @@ class FakeProtect:
 
     async def stop(self) -> None:
         """Vanish like a console that loses power."""
-        if self._server is not None:
-            self._server.close()
         if self._rtsp is not None:
             await self._rtsp.stop()
+        self.stop_api()
+
+    def stop_api(self) -> None:
+        """Lose everything but the streams, like a console whose API restarts."""
+        if self._server is not None:
+            self._server.close()
         for writer in list(self._connections):
             writer.transport.abort()
 
@@ -225,6 +234,8 @@ class FakeProtect:
         camera = self.cameras.get(parts[1]) if len(parts) > 1 else None
         if parts == ["meta", "info"]:
             self._reply(writer, 200, {"applicationVersion": "7.4.119"})
+        elif parts == ["cameras"] and self.list_status != 200:
+            self._reply(writer, self.list_status, {"error": "Busy", "name": "API_ERROR"})
         elif parts == ["cameras"]:
             self._reply(writer, 200, [c.to_api() for c in self.cameras.values()])
         elif parts[0] == "lights" and self.refuse_lights:

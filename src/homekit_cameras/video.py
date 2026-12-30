@@ -71,7 +71,12 @@ class CameraVideo:
         self._looked: dict[str, float] = {}
         # What the console said about a stream when it was looked at.
         self._described: dict[str, str | None] = {}
+        # The streams whose keyframes were measured since the last look.
+        self._measured: set[str] = set()
         self._probe_lock = asyncio.Lock()
+        # The streams of the camera at the last call of ``follow``, while it is there.
+        self._offered: dict[str, str] | None = None
+        self._followed = False
         # The pictures that are on their way, with the time of asking.
         self._fetches: dict[bool, asyncio.Task[tuple[float, bytes]]] = {}
         self._snapshots: dict[bool, tuple[float, bytes]] = {}
@@ -87,7 +92,7 @@ class CameraVideo:
         self._recording_size = (1920, 1080)
         # The quality that the recording buffer reads.
         self._buffered: tuple[str, StreamInfo] | None = None
-        self._upgrade: asyncio.Task[None] | None = None
+        self._check: asyncio.Task[None] | None = None
         self.buffer = Prebuffer(name, self._buffer_source, PREBUFFER_SECONDS)
         self._warm: WarmStream | None = None
         if config.instant_start:
@@ -128,6 +133,20 @@ class CameraVideo:
             return True
         return not self._unsure(state)
 
+    def follow(self) -> bool:
+        """Take note of what the hub knows. Return whether the streams are worth a look."""
+        state = self._state
+        there = state is not None and self._hub.connected and state.camera.connected
+        offered = dict(state.streams) if state is not None and there else None
+        news = offered != self._offered or not self._followed
+        self._offered, self._followed = offered, True
+        if news and offered:
+            # The pauses between two tries have grown while it was away.
+            self.buffer.wake()
+            if self._warm is not None:
+                self._warm.wake()
+        return news
+
     def _unsure(self, state: CameraState) -> dict[str, str]:
         """Return the streams that are new, changed, suspicious or long unseen.
 
@@ -155,29 +174,38 @@ class CameraVideo:
                     self._looked.clear()
                 return
             await asyncio.gather(*(self._probe_one(q, u) for q, u in self._unsure(state).items()))
-        if self._better_for_buffer() and (self._upgrade is None or self._upgrade.done()):
-            self._upgrade = asyncio.create_task(self._upgrade_buffer())
+        self._check_buffer_soon()
 
-    def _better_for_buffer(self) -> bool:
-        """Whether the buffer should read another stream than it does.
+    def _check_buffer_soon(self) -> None:
+        if self._keeps_buffer() is not None and (self._check is None or self._check.done()):
+            self._check = asyncio.create_task(self._check_buffer())
+
+    def _keeps_buffer(self) -> tuple[str, StreamInfo] | None:
+        """Return what the buffer reads, if that may be compared with other streams.
 
         One that still runs is kept, even if the last look at it failed.
         """
         if self._buffered is None or not self.buffer.running or self._buffered[0] in self._failed:
-            return False
-        choice = self._recording_choice(self.usable, *self._recording_size)
-        return choice is not None and choice.quality != self._buffered[0]
+            return None
+        return self._buffered
 
-    async def _upgrade_buffer(self) -> None:
-        """Prepare a better stream while the buffer keeps running."""
+    async def _check_buffer(self) -> None:
+        """Measure the keyframes and find a better stream while the buffer keeps running."""
         try:
-            quality, info = await self._find_source()
+            quality, info = await self._find_source(again=True)
         except (FfmpegError, ValueError) as err:
-            log.warning("%s: no better recording stream yet: %s", self.name, err)
+            log.warning("%s: cannot check the recording stream: %s", self.name, err)
             self._looked.clear()
             return
-        if self._better_for_buffer():
+        if (now := self._keeps_buffer()) is None:
+            return
+        if quality != now[0]:
             self.buffer.renew(partial(self._read_from, quality, info))
+            return
+        self.buffer.stay()
+        if info == replace(now[1], keyframe_interval=info.keyframe_interval):
+            # Decides whether the next recording is a copy.
+            self._buffered = now[0], info
 
     def _read_from(self, quality: str, info: StreamInfo) -> Source:
         self._buffered = (quality, info)
@@ -196,6 +224,8 @@ class CameraVideo:
             log.warning("%s: %s", self.name, self.last_error)
             return
         self._failed.discard(quality)
+        # The keyframes can change too, but ffprobe does not tell.
+        self._measured.discard(quality)
         # ffprobe just read it, so a refusal says nothing about the stream.
         self._described[quality] = described or None
         self._looked[quality] = asyncio.get_running_loop().time()
@@ -362,13 +392,19 @@ class CameraVideo:
         return process, choice.copy or request.max_kbps > asked
 
     def _warm_source(self) -> str | None:
-        """Return the stream that a view would convert, while the camera is there."""
+        """Return the stream that a view would convert, while the camera is there.
+
+        The console may lose its API for a while and still send video. With
+        ``low_cpu`` a view gets a copy where it can, which never starts from here.
+        """
         state = self._state
-        if state is None or not self._hub.connected or not state.camera.connected:
+        if state is None or not state.camera.connected:
             return None
-        width, height = VIEW_SIZE
-        choice = choose(self.usable, width, height, low_cpu=self._config.low_cpu, may_copy=False)
-        return None if choice is None else self._known[choice.quality][0]
+        low_cpu = self._config.low_cpu
+        choice = choose(self.usable, *VIEW_SIZE, low_cpu=low_cpu, may_copy=low_cpu)
+        if choice is None or choice.copy:
+            return None
+        return self._known[choice.quality][0]
 
     def _is_warm(self, quality: str) -> bool:
         return self._warm is not None and self._warm.has(self._known[quality][0])
@@ -444,26 +480,49 @@ class CameraVideo:
             self._buffered = None
             self._looked.clear()
         await self.probe()
-        return self._read_from(*await self._find_source())
+        source = self._read_from(*await self._find_source())
+        # Video comes first; whether the keyframes are as before can wait.
+        self._check_buffer_soon()
+        return source
 
-    async def _find_source(self) -> tuple[str, StreamInfo]:
-        """Return the quality to record from, after a look at its keyframes."""
+    async def _find_source(self, *, again: bool = False) -> tuple[str, StreamInfo]:
+        """Return the quality to record from, after a look at its keyframes.
+
+        With ``again`` an earlier measurement only counts if the stream was not
+        looked at since, or if it cannot be measured now.
+        """
         while True:
-            choice = self._recording_choice(self.usable, *self._recording_size)
+            streams = self.usable
+            if again:
+                streams = {
+                    q: i if q in self._measured else replace(i, keyframe_interval=None)
+                    for q, i in streams.items()
+                }
+            choice = self._recording_choice(streams, *self._recording_size)
             if choice is None:
                 raise FfmpegError(self.last_error or "The camera has no stream")
+            quality = choice.quality
+            url, info = self._known[quality]
             if not choice.copy or choice.info.keyframe_interval is not None:
-                return choice.quality, choice.info
-            # Copying needs a keyframe in every fragment, so measure once.
-            known_url = self._known[choice.quality][0]
-            interval = await ffmpeg.keyframe_interval(self._url(choice.quality))
+                return quality, info
+            # Copying needs a keyframe in every fragment, so measure.
+            try:
+                interval = await ffmpeg.keyframe_interval(self._url(quality))
+            except FfmpegError:
+                if info.keyframe_interval is None:
+                    raise
+                interval = None
             if interval is None:
-                # Converting always works; measure again the next time.
-                return choice.quality, replace(choice.info, keyframe_interval=float("inf"))
-            log.info("%s: %s has a keyframe every %.1f s", self.name, choice.quality, interval)
-            measured = replace(choice.info, keyframe_interval=interval)
-            if self._known[choice.quality] == (known_url, choice.info):
-                self._known[choice.quality] = (known_url, measured)
+                if info.keyframe_interval is None:
+                    # Converting always works; measure again the next time.
+                    return quality, replace(info, keyframe_interval=float("inf"))
+                # The earlier value counts until the next look.
+                self._measured.add(quality)
+                continue
+            log.info("%s: %s has a keyframe every %.1f s", self.name, quality, interval)
+            if self._known[quality] == (url, info):
+                self._known[quality] = url, replace(info, keyframe_interval=interval)
+                self._measured.add(quality)
 
     def _recording_choice(
         self, streams: Mapping[str, StreamInfo], width: int, height: int
@@ -501,12 +560,12 @@ class CameraVideo:
             await fragments.aclose()
 
     async def close(self) -> None:
+        await self.buffer.stop()
         tasks: list[asyncio.Task[Any]] = [*self._fetches.values(), *self._scaled.values()]
-        if self._upgrade is not None:
-            tasks.append(self._upgrade)
+        if self._check is not None:
+            tasks.append(self._check)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         if self._warm is not None:
             await self._warm.close()
-        await self.buffer.stop()
