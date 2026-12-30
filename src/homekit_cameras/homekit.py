@@ -22,6 +22,8 @@ from pyhap import camera as hap
 from pyhap.accessory import Bridge
 from pyhap.accessory_driver import AccessoryDriver
 from pyhap.const import CATEGORY_BRIDGE
+from pyhap.hap_protocol import HAPServerProtocol
+from pyhap.hap_server import HAPServer
 from pyhap.hds_recording import RecordingPacket
 from pyhap.hksv_recording import AudioSampleRate, SelectedRecordingConfiguration
 
@@ -70,6 +72,12 @@ UNWATCHED_LIMIT = 1800.0
 # Connections of devices that have not proved to be paired. Someone who types
 # the pairing code by hand may need a few minutes.
 MAX_STRANGERS = 64
+STRANGERS_PER_ADDRESS = 4
+# What one connection may send before it is encrypted. Pairing takes three
+# requests of less than 1 kB each, and two more for each wrong code.
+STRANGER_REQUESTS = 20
+STRANGER_BYTES = 65536
+STRANGER_STEPS = 300
 STRANGER_TIMEOUT = 300.0
 # How long the answer to a removal may take before the removed device is cut off.
 FAREWELL = 1.0
@@ -507,18 +515,87 @@ class Connections(dict[Any, Any]):
     def __setitem__(self, handle: Any, connection: Any) -> None:
         super().__setitem__(handle, connection)
         strangers = [c for c in self.values() if c.hap_crypto is None]
-        if len(strangers) > MAX_STRANGERS:
+        count = Counter(c.peername[0] for c in strangers)
+        address = connection.peername[0]
+        if count[address] <= STRANGERS_PER_ADDRESS:
+            if len(strangers) <= MAX_STRANGERS:
+                return
             # Whoever has the most loses its oldest, so that one device which
             # opens many cannot push out a phone that is just connecting.
-            count = Counter(c.peername[0] for c in strangers)
-            greedy = max(count, key=lambda address: count[address])
-            next(c for c in strangers if c.peername[0] == greedy).close()
+            address = max(count, key=lambda a: count[a])
+        next(c for c in strangers if c.peername[0] == address).cut()
 
     def close_silent(self) -> None:
         oldest = time.time() - STRANGER_TIMEOUT
         for connection in list(self.values()):
             if connection.hap_crypto is None and connection.last_activity < oldest:
-                connection.close()
+                connection.cut()
+
+
+class Connection(HAPServerProtocol):  # type: ignore[misc]
+    """A connection with limits until it is encrypted, which only a paired phone gets to."""
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        self._received = 0
+        self._requests = 0
+        self._steps = 0
+        self._farewell: asyncio.TimerHandle | None = None
+
+    def cut(self) -> None:
+        """Close without waiting for the other side to take what is left."""
+        self.close()
+        if self.transport is not None:
+            self.transport.abort()
+
+    def close(self) -> None:
+        super().close()
+        transport = self.transport
+        waiting = transport is not None and transport.get_write_buffer_size()
+        if transport is not None and waiting and self._farewell is None:
+            self._farewell = self.loop.call_later(FAREWELL, transport.abort)
+
+    def connection_lost(self, exc: BaseException | None) -> None:
+        super().connection_lost(exc)
+        if self._farewell is not None:
+            self._farewell.cancel()
+
+    def data_received(self, data: bytes) -> None:
+        if self.hap_crypto is None:
+            self._received += len(data)
+            if self._received > STRANGER_BYTES:
+                self._refuse()
+                return
+        super().data_received(data)
+
+    def _process_one_event(self) -> bool:
+        # Counted here, because one piece of data can hold many requests.
+        if self.hap_crypto is None:
+            self._steps += 1
+            too_many = self._requests >= STRANGER_REQUESTS and self.request is not None
+            if too_many or self._steps > STRANGER_STEPS:
+                self._refuse()
+                return False
+        return bool(super()._process_one_event())
+
+    def _process_response(self, response: Any) -> None:
+        self._requests += 1
+        super()._process_response(response)
+
+    def _refuse(self) -> None:
+        log.info("%s sent too much without being paired, closing", self.peername)
+        self.cut()
+
+
+class Server(HAPServer):  # type: ignore[misc]
+    """HAP-python's server with our connections."""
+
+    async def async_start(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.loop = loop
+        self.server = await loop.create_server(
+            lambda: Connection(loop, self.connections, self.accessory_handler), *self._addr_port
+        )
+        self.async_cleanup_connections()
 
 
 class Driver(AccessoryDriver):  # type: ignore[misc]
@@ -526,6 +603,7 @@ class Driver(AccessoryDriver):  # type: ignore[misc]
 
     def __init__(self, **options: Any) -> None:
         super().__init__(**options)
+        self.http_server: Any = Server((self._listen_address, self.state.port), self)
         self.http_server.connections = Connections()
         self._persisting = threading.Lock()
         self.unsaved = False

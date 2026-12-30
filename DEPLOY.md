@@ -105,6 +105,8 @@ path `docker-compose.yml`, and set the variables.
 | `HOME_NETWORKS` | no | the server's /24 | Networks at home, like `192.0.2.0/24,198.51.100.0/24` |
 | `UNVR_PORT`, `UNVR_STREAM_PORT` | no | `443`, `7441` | Ports of the console |
 | `LOG_LEVEL` | no | `INFO` | `DEBUG` shows the ffmpeg commands without secrets |
+| `MEMORY_LIMIT` | no | `8g` | Most memory for the container, see Memory below |
+| `PIDS_LIMIT` | no | `4096` | Most processes and threads in it |
 | `GIT_COMMIT` | no | | Commit to show as the version; leave it out with Portainer |
 
 The app changes one setting on your cameras: it turns on their RTSPS streams.
@@ -223,6 +225,25 @@ is half of the time between two keyframes. When a stream breaks off, the app
 opens it again, and until then views start as without the setting. So does a
 stream that is passed on untouched. The setting needs no new pairing.
 
+## Memory
+
+Converting video takes the most: about 250 MB for each live view and 720 MB for
+each recording of a 2K camera. Measured with four simulated 2K cameras (10
+Mbit/s, half of them H.265) at 1080p with 30 fps and the highest bit rate, with
+snapshots all the time, on a processor with 16 threads:
+
+| | Memory | Processes and threads |
+| --- | --- | --- |
+| One view per camera | 0.9 GB | 450 |
+| Four views per camera, the most there can be | 3.2 GB | 1,680 |
+| One view per camera, all four recording, `INSTANT_START` on | 3.7 GB | 930 |
+| Two views per camera, all four recording, `INSTANT_START` on | 4.4 GB | 1,310 |
+
+ffmpeg starts more threads on a processor with more of them, and then needs more
+memory too. The container may use 8 GB and 4096 threads. When it needs more,
+the kernel ends a conversion. Raise `MEMORY_LIMIT` and `PIDS_LIMIT` if you have
+many cameras or a processor with many threads.
+
 ## Recording in Apple Home
 
 With `HOMEKIT_RECORDING=true` a camera also offers HomeKit Secure Video, which
@@ -315,6 +336,8 @@ hours, so that a console problem does not cost you its room and automations.
 - When a device is removed from the home, its connections end within seconds. So do
   all live views and recordings that run at that moment, also those of others,
   who just open them again.
+- A device that is not paired can keep few connections open and send little over
+  them. Pairing needs far less, also after some wrong codes.
 - The container runs without root rights, on a read-only file system.
 - HomeKit pairing (SRP-3072, X25519, Ed25519) is fixed by Apple's protocol, so it
   cannot be made quantum-safe yet. Live video and the voice from a phone are

@@ -240,7 +240,10 @@ def test_strangers_cannot_fill_the_bridge(
             await until(lambda: app.app._healthy())
             phone = await pair_and_connect(app)
             port = app.config.homekit_port
-            strangers = [await asyncio.open_connection(APP, port) for _ in range(30)]
+            strangers = [
+                await asyncio.open_connection(APP, port, local_addr=(f"127.0.1.{n}", 0))
+                for n in range(30)
+            ]
             await asyncio.sleep(0.2)
             connections = app.app._homekit._driver.http_server.connections
             assert len(connections) == 5 + 1
@@ -308,7 +311,7 @@ def test_one_device_cannot_push_out_a_phone(monkeypatch: pytest.MonkeyPatch) -> 
             self.peername = (host, port)
             connections[self.peername] = self
 
-        def close(self) -> None:
+        def cut(self) -> None:
             del connections[self.peername]
 
     Connection("192.0.2.1", 1)

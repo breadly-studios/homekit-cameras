@@ -9,9 +9,11 @@ from controller import Controller, PairingRefused, pair
 
 import asyncio
 import base64
+import contextlib
 import os
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pylibsrtp
@@ -147,3 +149,102 @@ def test_one_device_cannot_block_the_status_page(monkeypatch: pytest.MonkeyPatch
         await server.close()
 
     asyncio.run(main())
+
+
+def test_what_a_stranger_may_send(tmp_path: Path) -> None:
+    async def main() -> None:
+        fake = FakeProtect(tmp_path)
+        config = make_config(fake, tmp_path)
+        bridge = homekit.HomeKit(config, tmp_path / "homekit.state")
+        await bridge.start()
+        connections = bridge._driver.http_server.connections
+
+        async def answers(data: bytes) -> int:
+            """Send it at once and return how many answers come before the end."""
+            reader, writer = await asyncio.open_connection(APP, config.homekit_port)
+            writer.write(data)
+            received = b""
+            with contextlib.suppress(ConnectionError):
+                while part := await asyncio.wait_for(reader.read(65536), 5):
+                    received += part
+            writer.close()
+            return received.count(b"HTTP/1.1 ")
+
+        ask = b"GET /accessories HTTP/1.1\r\nHost: x\r\n\r\n"
+        assert await answers(ask * 100) <= homekit.STRANGER_REQUESTS
+        head = b"POST /pair-setup HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
+        assert await answers(head + b"1\r\nx\r\n" * homekit.STRANGER_STEPS) == 0
+        head = b"POST /pair-setup HTTP/1.1\r\nHost: x\r\nContent-Length: 90000\r\n\r\n"
+        assert await answers(head + bytes(homekit.STRANGER_BYTES)) == 0
+        await until(lambda: not connections, 5)
+
+        # As many as fit are answered, and the connection stays.
+        reader, writer = await asyncio.open_connection(APP, config.homekit_port)
+        for _ in range(homekit.STRANGER_REQUESTS):
+            writer.write(ask)
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+            assert b" 401 " in head
+            size = next(x for x in head.lower().split(b"\r\n") if x.startswith(b"content-length:"))
+            await reader.readexactly(int(size.split(b":")[1]))
+        assert len(connections) == 1
+        writer.close()
+        await until(lambda: not connections, 5)
+
+        opened = [await asyncio.open_connection(APP, config.homekit_port) for _ in range(20)]
+        await until(lambda: len(connections) == homekit.STRANGERS_PER_ADDRESS, 5)
+        for _, writer in opened:
+            writer.close()
+        # A phone that types a wrong code a few times still gets in.
+        for _ in range(3):
+            with pytest.raises(PairingRefused):
+                await pair(APP, config.homekit_port, bridge.pin, spoil_proof=True)
+        await pair(APP, config.homekit_port, bridge.pin)
+        assert bridge.paired
+        await bridge.stop()
+
+    asyncio.run(asyncio.wait_for(main(), 60))
+
+
+def test_the_end_of_a_connection_leaves_no_timer() -> None:
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        problems: list[Any] = []
+        loop.set_exception_handler(lambda _, context: problems.append(context))
+        made: list[homekit.Connection] = []
+
+        def connection() -> homekit.Connection:
+            made.append(homekit.Connection(loop, homekit.Connections(), MagicMock()))
+            return made[-1]
+
+        server = await loop.create_server(connection, APP, 0)
+        reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+        await until(lambda: made and made[0].transport is not None)
+        transport: Any = made[0].transport
+        data = bytes(20_000_000)
+        transport.write(data)
+        assert transport.get_write_buffer_size()
+        made[0].close()
+        assert await reader.read(-1) == data, "what was waiting still arrives"
+        await asyncio.sleep(1.2)
+        assert not problems
+        writer.close()
+        server.close()
+
+    asyncio.run(main())
+
+
+def test_a_paired_phone_has_no_such_limits(tmp_path: Path, media_folder: Path) -> None:
+    async def main() -> None:
+        fake = FakeProtect(media_folder)
+        await fake.start()
+        async with running(fake, make_config(fake, tmp_path)) as app:
+            await until(lambda: app.app._healthy())
+            phone = await pair_and_connect(app)
+            for _ in range(homekit.STRANGER_STEPS):
+                assert await phone.accessories()
+            connection = next(iter(app.app._homekit._driver.http_server.connections.values()))
+            assert connection._requests > homekit.STRANGER_REQUESTS
+            await phone.close()
+        await fake.stop()
+
+    asyncio.run(asyncio.wait_for(main(), 60))

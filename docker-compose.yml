@@ -7,7 +7,7 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-}
     # The version that Portainer shows, the same as in pyproject.toml. Both are
     # set by the release tool. The image is built on every deploy, never pulled.
-    image: homekit-cameras:0.6.2
+    image: homekit-cameras:0.6.3
     pull_policy: build
     restart: unless-stopped
     # Apple Home finds bridges with multicast DNS, which does not reach a
@@ -22,6 +22,10 @@ services:
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 20s
+    # A backstop that protects the server, well above what the app needs.
+    # DEPLOY.md has the measurements; threads count as processes.
+    mem_limit: ${MEMORY_LIMIT:-8g}
+    pids_limit: ${PIDS_LIMIT:-4096}
     # Anyone on the network can cause log lines, so the log has a limit.
     logging:
       driver: json-file
