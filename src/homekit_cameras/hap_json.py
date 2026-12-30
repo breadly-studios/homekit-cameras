@@ -6,6 +6,7 @@ Delete both when a fixed orjson is out.
 """
 
 import json
+import math
 import sys
 from types import ModuleType
 from typing import Any
@@ -13,10 +14,32 @@ from typing import Any
 OPT_SORT_KEYS = 1
 
 
+def _finite(value: Any) -> Any:
+    """Replace the numbers that JSON does not have, as orjson does."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_finite(item) for item in value]
+    return value
+
+
+def _number(text: str) -> float:
+    if not math.isfinite(number := float(text)):
+        raise json.JSONDecodeError("The number is too large", text, 0)
+    return number
+
+
+def _refuse(text: str) -> None:
+    raise json.JSONDecodeError("JSON has no such number", text, 0)
+
+
 def dumps(value: Any, option: int = 0) -> bytes:
     text = json.dumps(
-        value,
+        _finite(value),
         ensure_ascii=False,
+        allow_nan=False,
         separators=(",", ":"),
         sort_keys=bool(option & OPT_SORT_KEYS),
     )
@@ -24,7 +47,7 @@ def dumps(value: Any, option: int = 0) -> bytes:
 
 
 def loads(data: bytes | str) -> Any:
-    return json.loads(data)
+    return json.loads(data, parse_float=_number, parse_constant=_refuse)
 
 
 def install() -> None:

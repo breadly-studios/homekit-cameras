@@ -13,12 +13,11 @@ import asyncio
 import contextlib
 import logging
 import re
-import secrets
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .relay import RtspRelay, facts
+from .relay import Door, RtspRelay, facts
 from .tls import CertificateError
 
 log = logging.getLogger(__name__)
@@ -40,6 +39,8 @@ MAX_RETRY = 60.0
 MAX_HELD = 32 * 1024 * 1024
 # An ffmpeg that is this far behind does not catch up.
 MAX_UNSENT = 32 * 1024 * 1024
+# ffmpeg says something every half minute at the latest. Without that it is gone.
+IDLE = 120.0
 MAX_HEAD = 65536
 MAX_BUFFER = 1 << 20
 _HEAD_END = b"\r\n\r\n"
@@ -90,6 +91,8 @@ class _Reader:
     """An ffmpeg that reads along."""
 
     writer: asyncio.StreamWriter
+    # The address that it came in with.
+    url: str = ""
     # Its channel for each of the camera's.
     channels: dict[int, int] = field(default_factory=dict)
 
@@ -235,7 +238,7 @@ class WarmStream:
         self._server: asyncio.Server | None = None
         self._task: asyncio.Task[None] | None = None
         self._clients: set[asyncio.Task[None]] = set()
-        self._path = f"/{secrets.token_hex(16)}"
+        self._door = Door()
         self._port = 0
         # Why there is no open stream now, and what the log says about it.
         self.last_error: str | None = None
@@ -281,9 +284,9 @@ class WarmStream:
         """What the console said about the open stream, only good for comparing."""
         return facts(self._sdp) or None
 
-    @property
     def local_url(self) -> str:
-        return f"rtsp://127.0.0.1:{self._port}{self._path}"
+        """Return an address for one connection."""
+        return f"rtsp://127.0.0.1:{self._port}{self._door.add()}"
 
     async def _run(self) -> None:
         self._server = await asyncio.start_server(self._accept, "127.0.0.1", 0, limit=MAX_HEAD)
@@ -404,23 +407,26 @@ class WarmStream:
         # The numbers of the tracks belong to this connection to the console.
         url, tracks = self._url, len(self._tracks)
         try:
-            with contextlib.suppress(asyncio.IncompleteReadError, OSError, ValueError):
+            if (entry := await self._door.enter(reader, writer, self._port)) is None:
+                return
+            client.url = f"rtsp://127.0.0.1:{self._port}{entry[0]}"
+            request = entry[2]
+            with contextlib.suppress(
+                *(asyncio.IncompleteReadError, asyncio.LimitOverrunError),
+                *(OSError, TimeoutError, ValueError),
+            ):
                 while self._url == url:
-                    first = await reader.readexactly(1)
-                    if first == b"$":
-                        head = await reader.readexactly(3)
-                        await reader.readexactly(int.from_bytes(head[1:]))
-                        continue
-                    text = (first + await reader.readuntil(_HEAD_END)).decode("latin-1")
-                    method, target, _ = text.split("\r\n", 1)[0].split(" ")
-                    if not target.startswith(self.local_url):
-                        return
-                    writer.write(self._answer(method, target, text, client, tracks))
-                    if method == "PLAY":
-                        self._join(client)
-                    await writer.drain()
-        except asyncio.LimitOverrunError:
-            pass
+                    if request:
+                        text = request.decode("latin-1")
+                        method, target, _ = text.split("\r\n", 1)[0].split(" ")
+                        if not target.startswith(client.url):
+                            return
+                        writer.write(self._answer(method, target, text, client, tracks))
+                        if method == "PLAY":
+                            self._join(client)
+                        await writer.drain()
+                    async with asyncio.timeout(IDLE):
+                        request = await _next_request(reader)
         finally:
             self._readers.discard(client)
             writer.transport.abort()
@@ -433,7 +439,7 @@ class WarmStream:
             head += "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n"
         elif method == "DESCRIBE":
             body = self._description()
-            head += f"Content-Base: {self.local_url}/\r\nContent-Type: application/sdp\r\n"
+            head += f"Content-Base: {client.url}/\r\nContent-Type: application/sdp\r\n"
             head += f"Content-Length: {len(body.encode())}\r\n"
         elif method == "SETUP":
             track = re.search(r"/track(\d)$", target)
@@ -492,6 +498,16 @@ class WarmStream:
             reports.append((channel, report[:8] + now + report[20:]))
         # The one of the video goes first, as ffmpeg counts from there.
         return sorted(reports, key=lambda item: item[0] != self._video + 1)
+
+
+async def _next_request(reader: asyncio.StreamReader) -> bytes:
+    """Return a request, or nothing for one of the reports between them."""
+    first = await reader.readexactly(1)
+    if first == b"$":
+        head = await reader.readexactly(3)
+        await reader.readexactly(int.from_bytes(head[1:]))
+        return b""
+    return first + await reader.readuntil(_HEAD_END)
 
 
 def _signed(difference: int) -> int:

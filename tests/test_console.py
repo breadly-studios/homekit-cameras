@@ -9,12 +9,14 @@ import logging
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 from conftest import make_config, run, until
 from fake_protect import API_KEY, FakeProtect
 
 from homekit_cameras import hub as hub_module
+from homekit_cameras import relay as relay_module
 from homekit_cameras import websocket
 from homekit_cameras.hub import Hub, Listener
 from homekit_cameras.protect import (
@@ -274,6 +276,71 @@ def test_streams_can_be_left_alone(tmp_path: Path) -> None:
     run(main, 20)
 
 
+def test_only_a_known_address_reaches_the_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(relay_module, "FIRST_REQUEST", 0.5)
+    monkeypatch.setattr(relay_module, "IDLE", 0.3)
+    reached: list[bytes] = []
+
+    class NoTrust:
+        host, port = "127.0.0.1", 0
+
+        async def context(self) -> None:
+            return None
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(asyncio.IncompleteReadError):
+            while True:
+                reached.append(await reader.readuntil(b"\r\n\r\n"))
+                writer.write(b"RTSP/1.0 200 OK\r\n\r\n")
+        writer.close()
+
+    async def main() -> None:
+        console = await asyncio.start_server(serve, "127.0.0.1", 0)
+        trust = NoTrust()
+        trust.port = console.sockets[0].getsockname()[1]
+        relay = RtspRelay(cast(Trust, trust))
+        await relay.start()
+        url = "rtsps://192.0.2.1:7441/secret?enableSrtp"
+
+        async def ask(*requests: str) -> int:
+            """Send these and return how many answers come before the end."""
+            reader, writer = await asyncio.open_connection("127.0.0.1", relay._port)
+            for request in requests:
+                writer.write(request.encode())
+                await asyncio.sleep(0.05)
+            received = b""
+            with contextlib.suppress(ConnectionError):
+                while part := await asyncio.wait_for(reader.read(65536), 5):
+                    received += part
+            writer.close()
+            return received.count(b"200 OK")
+
+        def options(address: str, more: str = "") -> str:
+            return f"OPTIONS {address} RTSP/1.0\r\nCSeq: 1\r\n{more}\r\n"
+
+        address = relay.local_url(url)
+        assert await ask(options(address), options(f"{address}/track1")) == 2, "it ends when idle"
+        origin = f"rtsps://127.0.0.1:{trust.port}/secret"
+        assert [line.split()[1].decode() for line in reached] == [origin, f"{origin}/track1"]
+        reached.clear()
+        for bad in (options(address), options(address[:-4] + "0000"), "nonsense\r\n\r\n", ""):
+            assert await ask(bad) == 0
+        assert await ask(options(relay.local_url(url), "Content-Length: 70000\r\n")) == 0
+        assert not reached
+        # Silent ones cannot keep an ffmpeg out.
+        silent = [await asyncio.open_connection("127.0.0.1", relay._port) for _ in range(40)]
+        assert await ask(options(relay.local_url(url))) == 1
+        for _, writer in silent:
+            writer.close()
+        with monkeypatch.context() as patch:
+            patch.setattr(relay_module, "UNUSED", 0.0)
+            assert await ask(options(relay.local_url(url))) == 0
+        await relay.close()
+        console.close()
+
+    run(main, 30)
+
+
 @pytest.mark.integration
 def test_relay_looks_like_a_normal_client(media_folder: Path) -> None:
     from homekit_cameras import ffmpeg
@@ -290,10 +357,14 @@ def test_relay_looks_like_a_normal_client(media_folder: Path) -> None:
             local = relay.local_url(fake._url(camera, "low"))
             # Others can see the command line of ffmpeg, so the token stays out.
             assert camera.token("low") not in local
-            assert local == relay.local_url(fake._url(camera, "low"))
             info = await ffmpeg.probe(local)
             assert (info.codec, info.width) == ("h264", 640)
             assert seen == [f"rtsps://{fake.host}:{fake.stream_port}/{camera.token('low')}"]
+            # One address is good for one connection.
+            with pytest.raises(ffmpeg.FfmpegError):
+                await ffmpeg.probe(local)
+            assert len(seen) == 1
+            assert relay.last_error is None
             await relay.close()
 
             relay = RtspRelay(Trust(fake.host, fake.stream_port, "ab" * 32, "THE_SETTING"))

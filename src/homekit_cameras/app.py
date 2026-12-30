@@ -22,7 +22,7 @@ from .statefile import StateError
 from .status import CameraRow, LightRow, Status, StatusServer
 from .talk import Talk
 from .tls import Trust
-from .video import CameraVideo
+from .video import MAX_SCALING, CameraVideo
 
 log = logging.getLogger(__name__)
 NETWORK_ERRORS = (errno.EADDRINUSE, errno.EADDRNOTAVAIL, errno.ENETUNREACH)
@@ -41,11 +41,12 @@ class AddressGone(Exception):
 def is_local(address: str) -> bool:
     """Whether this machine has the address."""
     family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    with socket.socket(family, socket.SOCK_DGRAM) as sock:
-        try:
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as sock:
             sock.bind((address, 0))
-        except OSError as err:
-            return err.errno != errno.EADDRNOTAVAIL
+    except OSError as err:
+        # Anything else, like too many open files, says nothing about the address.
+        return err.errno != errno.EADDRNOTAVAIL
     return True
 
 
@@ -93,6 +94,8 @@ class App:
                 "UNVR_STREAM_CERT_FINGERPRINT",
             )
         )
+        # Pictures that are scaled at the same time, for all cameras together.
+        self._scaling = asyncio.Semaphore(MAX_SCALING)
         self._homekit = HomeKit(config, config.data_path / "homekit.state")
         if self._homekit.is_new and self._registry.known:
             log.warning(
@@ -151,7 +154,9 @@ class App:
 
     async def _offer(self, camera_id: str) -> CameraVideo:
         known = self._registry.known[camera_id]
-        video = CameraVideo(camera_id, known.name, self._hub, self._relay, self._config)
+        video = CameraVideo(
+            camera_id, known.name, self._hub, self._relay, self._config, self._scaling
+        )
         self._videos[camera_id] = video
         await self._homekit.add(camera_id, known, video)
         self._offer_talk(camera_id)
@@ -299,6 +304,7 @@ class App:
             paired=homekit.paired,
             home_hub_known=homekit.home_hubs > 0,
             app_version=self._version,
+            pairing_unsaved=homekit.unsaved,
         )
         if not homekit.paired:
             status.pin, status.uri = homekit.pin, homekit.uri

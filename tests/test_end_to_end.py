@@ -352,8 +352,8 @@ def test_picture_and_sound_share_a_clock(media_folder: Path, kind: str) -> None:
         relay = RtspRelay(Trust(fake.host, fake.stream_port, fake.fingerprint, ""))
         await relay.start()
         real_url = fake._url(camera, quality)
+        info = await ffmpeg.probe(relay.local_url(real_url))
         url = relay.local_url(real_url)
-        info = await ffmpeg.probe(url)
         stream = WarmStream(lambda: "Drive", lambda: real_url)
         if warm:
             stream.start(relay)
@@ -361,7 +361,7 @@ def test_picture_and_sound_share_a_clock(media_folder: Path, kind: str) -> None:
             # A second after a keyframe, so that there is something to skip.
             await until(lambda: stream._picture_at == 0)
             await asyncio.sleep(1)
-            url = stream.local_url
+            url = stream.local_url()
         loop = asyncio.get_running_loop()
         key = bytes(range(30))
         with (

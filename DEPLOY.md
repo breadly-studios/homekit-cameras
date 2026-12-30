@@ -257,6 +257,9 @@ cameras, motion sensors and doorbells with their numbers, on which rooms and
 automations depend. The app raises its configuration number, which tells Apple
 Home to look again.
 
+A camera that you turn off in the Home app then shows no live view and no new
+picture there until you turn it on again. Protect is not affected.
+
 ## Two-way talk
 
 With `TWO_WAY_TALK=true` a live view in the Home app has a talk button for every

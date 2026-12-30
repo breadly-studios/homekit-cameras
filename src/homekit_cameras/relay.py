@@ -4,6 +4,9 @@ ffmpeg cannot check a pinned certificate. This relay listens on the loopback
 interface, opens the verified TLS connection itself and passes the data on.
 It restores the original address in ffmpeg's requests, so the console sees
 an ordinary RTSPS client.
+
+Every user of the server can see the command line of ffmpeg and with it the
+local address. So each address lets one connection in and is used up then.
 """
 
 from __future__ import annotations
@@ -21,6 +24,14 @@ from .tls import CertificateError, Trust
 log = logging.getLogger(__name__)
 CONNECT_TIMEOUT = 10.0
 DESCRIBE_TIMEOUT = 3.0
+# How long an address waits for its ffmpeg, and a connection for its first request.
+UNUSED = 60.0
+FIRST_REQUEST = 10.0
+# Connections that have not shown a valid address yet.
+MAX_WAITING = 16
+# A connection on which nothing moves for this long is dead.
+IDLE = 120.0
+MAX_BODY = 65536
 # What tells one kind of stream from another in its description.
 _FACTS = re.compile(r"(?m)^(?:m=(?:video|audio)|a=(?:rtpmap|fmtp|framesize|x-dimensions):)[^\r\n]*")
 _LENGTH = re.compile(rb"\r\ncontent-length:\s*(\d+)", re.IGNORECASE)
@@ -29,6 +40,53 @@ _LENGTH = re.compile(rb"\r\ncontent-length:\s*(\d+)", re.IGNORECASE)
 def facts(description: str) -> str:
     """Return the parts of a description (SDP) that say what kind of stream it is."""
     return "\n".join(_FACTS.findall(description))
+
+
+def _length(head: bytes) -> int | None:
+    """Return the size of what follows, or nothing if it is not given."""
+    return int(found[1]) if (found := _LENGTH.search(head)) else None
+
+
+class Door:
+    """Lets each ffmpeg in once, by a name that was made for it."""
+
+    def __init__(self) -> None:
+        # What each name stands for, and when it was made.
+        self._names: dict[str, tuple[str, float]] = {}
+        self._waiting: dict[asyncio.StreamWriter, None] = {}
+
+    def add(self, meaning: str = "") -> str:
+        """Return a new name, which starts with a slash."""
+        now = asyncio.get_running_loop().time()
+        self._names = {k: v for k, v in self._names.items() if now - v[1] < UNUSED}
+        name = f"/{secrets.token_hex(16)}"
+        self._names[name] = meaning, now
+        return name
+
+    async def enter(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, port: int
+    ) -> tuple[str, str, bytes] | None:
+        """Wait for the first request, and return its name, the meaning and the request.
+
+        The name is used up then. Without a valid one there is no result.
+        """
+        self._waiting[writer] = None
+        if len(self._waiting) > MAX_WAITING:
+            next(iter(self._waiting)).transport.abort()
+        try:
+            async with asyncio.timeout(FIRST_REQUEST):
+                request = await reader.readuntil(b"\r\n\r\n")
+        except (OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+            return None
+        finally:
+            del self._waiting[writer]
+        address = rf"[A-Z_]+ rtsp://127\.0\.0\.1:{port}(/[0-9a-f]{{32}})[/ ]".encode()
+        if (match := re.match(address, request)) is None:
+            return None
+        meaning, made = self._names.pop(name := match[1].decode(), ("", float("-inf")))
+        if asyncio.get_running_loop().time() - made >= UNUSED:
+            return None
+        return name, meaning, request
 
 
 class RtspRelay:
@@ -40,9 +98,8 @@ class RtspRelay:
         self._port = 0
         self._tasks: set[asyncio.Task[None]] = set()
         self.last_error: str | None = None
-        # Stream paths by their local names, and the other way round.
-        self._names: dict[str, str] = {}
-        self._paths: dict[bytes, bytes] = {}
+        # Its names stand for stream paths.
+        self._door = Door()
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(self._accept, "127.0.0.1", 0)
@@ -60,18 +117,13 @@ class RtspRelay:
         return self._trust.port
 
     def local_url(self, rtsps_url: str) -> str:
-        """Return the loopback URL for a stream URL from the API.
+        """Return a loopback URL for a stream URL from the API, for one connection.
 
         Only the path is used. The console may name an address that this
         host cannot reach, and SRTP inside TLS would encrypt twice. The path
-        is a lasting key to the stream, and every user of the server can see
-        the command line of ffmpeg, so that gets a name for this run only.
+        is a lasting key to the stream, so it does not appear in the result.
         """
-        path = urlsplit(rtsps_url).path
-        if (name := self._names.get(path)) is None:
-            name = self._names[path] = f"/{secrets.token_hex(16)}"
-            self._paths[name.encode()] = path.encode()
-        return f"rtsp://127.0.0.1:{self._port}{name}"
+        return f"rtsp://127.0.0.1:{self._port}{self._door.add(urlsplit(rtsps_url).path)}"
 
     async def describe(self, rtsps_url: str) -> str | None:
         """Ask the console what kind of stream this is, without playing it.
@@ -90,15 +142,15 @@ class RtspRelay:
                 request = f"DESCRIBE {url} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n"
                 writer.write(request.encode())
                 head = await reader.readuntil(b"\r\n\r\n")
-                length = _LENGTH.search(head)
+                length = _length(head)
                 if not re.match(rb"RTSP/1\.\d 200 ", head):
                     return ""
-                if length is None:
+                if length is None or length > MAX_BODY:
                     return None
-                body = (await reader.readexactly(int(length[1]))).decode(errors="replace")
+                body = (await reader.readexactly(length)).decode(errors="replace")
         except (
             *(OSError, TimeoutError, CertificateError),
-            *(asyncio.IncompleteReadError, asyncio.LimitOverrunError),
+            *(asyncio.IncompleteReadError, asyncio.LimitOverrunError, ValueError),
         ):
             return None
         finally:
@@ -128,17 +180,32 @@ class RtspRelay:
         upstream: asyncio.StreamWriter | None = None
         host, port = self._trust.host, self._trust.port
         try:
+            if (entry := await self._door.enter(reader, writer, self._port)) is None:
+                return
             async with asyncio.timeout(CONNECT_TIMEOUT):
                 context = await self._trust.context()
                 up_reader, upstream = await asyncio.open_connection(host, port, ssl=context)
             self.last_error = None
             name = f"[{host}]" if ":" in host else host
+            local, path, request = entry
+            requests = _Requests(
+                f"rtsp://127.0.0.1:{self._port}{local}".encode(),
+                f"rtsps://{name}:{port}{path}".encode(),
+            )
+            answers = _Answers()
             pumps = {
-                asyncio.create_task(self._requests(reader, upstream, f"rtsps://{name}:{port}")),
-                asyncio.create_task(_pump(up_reader, writer)),
+                asyncio.create_task(requests.pump(request, reader, upstream)),
+                asyncio.create_task(answers.pump(up_reader, writer)),
             }
+            moved = -1
             try:
-                await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+                # Asked now and then only, as a stream has many packets.
+                while moved != (moved := requests.moved + answers.moved):
+                    done, _ = await asyncio.wait(
+                        pumps, timeout=IDLE, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if done:
+                        break
             finally:
                 for pump in pumps:
                     pump.cancel()
@@ -156,32 +223,49 @@ class RtspRelay:
         self.last_error = reason
         log.warning("Stream connection to the console failed: %s", reason)
 
-    async def _requests(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, origin: str
+
+class _Requests:
+    """Passes on ffmpeg's requests and the RTCP packets between them."""
+
+    def __init__(self, local: bytes, original: bytes) -> None:
+        self._local = local
+        self._original = original
+        self.moved = 0
+
+    async def pump(
+        self, request: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        """Pass on ffmpeg's requests and the RTCP packets between them."""
-        local = re.compile(rf"rtsp://127\.0\.0\.1:{self._port}(/[0-9a-f]{{32}})".encode())
-
-        def original(match: re.Match[bytes]) -> bytes:
-            return origin.encode() + self._paths.get(match[1], match[1])
-
-        with contextlib.suppress(asyncio.IncompleteReadError, OSError):
+        with contextlib.suppress(
+            asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError, ValueError
+        ):
             while True:
-                first = await reader.readexactly(1)
-                if first == b"$":
+                if request:
+                    length = _length(request) or 0
+                    if length > MAX_BODY:
+                        return
+                    body = await reader.readexactly(length)
+                    writer.write(request.replace(self._local, self._original) + body)
+                await writer.drain()
+                self.moved += 1
+                request = await reader.readexactly(1)
+                if request == b"$":
                     head = await reader.readexactly(3)
                     body = await reader.readexactly(int.from_bytes(head[1:]))
-                    writer.write(first + head + body)
+                    writer.write(request + head + body)
+                    request = b""
                 else:
-                    text = first + await reader.readuntil(b"\r\n\r\n")
-                    length = _LENGTH.search(text)
-                    body = await reader.readexactly(int(length[1])) if length else b""
-                    writer.write(local.sub(original, text) + body)
+                    request += await reader.readuntil(b"\r\n\r\n")
+
+
+class _Answers:
+    """Passes on what the console sends."""
+
+    def __init__(self) -> None:
+        self.moved = 0
+
+    async def pump(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(OSError):
+            while data := await reader.read(65536):
+                writer.write(data)
                 await writer.drain()
-
-
-async def _pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    with contextlib.suppress(OSError):
-        while data := await reader.read(65536):
-            writer.write(data)
-            await writer.drain()
+                self.moved += 1

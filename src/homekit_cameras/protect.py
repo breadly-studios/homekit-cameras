@@ -6,6 +6,7 @@ https://developer.ui.com/protect/v7.3.70/gettingstarted
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import re
@@ -21,6 +22,9 @@ from .websocket import HandshakeRefused, WebSocket
 
 BASE_PATH = "/proxy/protect/integration/v1"
 TIMEOUT = httpx.Timeout(15.0, connect=10.0)
+# For a whole answer, however many pieces it comes in. A picture has a few MB.
+TOTAL_TIMEOUT = 30.0
+MAX_ANSWER = 32 * 1024 * 1024
 CONNECTED = "CONNECTED"
 
 
@@ -223,11 +227,21 @@ class ProtectClient:
         *,
         params: Mapping[str, str] | None = None,
         body: object = None,
-    ) -> httpx.Response:
+    ) -> bytes:
         if self._http is None:
             raise ProtectError("Not connected to the console")
+        content = bytearray()
         try:
-            response = await self._http.request(method, path, params=params, json=body)
+            async with (
+                asyncio.timeout(TOTAL_TIMEOUT),
+                self._http.stream(method, path, params=params, json=body) as response,
+            ):
+                async for part in response.aiter_bytes():
+                    content += part
+                    if len(content) > MAX_ANSWER:
+                        raise ProtectError(f"{method} {path} gave too long an answer")
+        except TimeoutError as err:
+            raise ProtectError(f"{method} {path} took too long") from err
         except httpx.HTTPError as err:
             cause = _certificate_cause(err)
             if cause is not None:
@@ -239,12 +253,12 @@ class ProtectClient:
             raise ProtectBusyError("The console says that someone else uses this at the moment")
         if response.status_code != 200:
             raise ProtectError(f"{method} {path} failed with HTTP {response.status_code}")
-        return response
+        return bytes(content)
 
     async def _json(self, method: str, path: str, body: object = None) -> Any:
         response = await self._request(method, path, body=body)
         try:
-            return response.json()
+            return json.loads(response)
         except ValueError as err:
             raise ProtectError(f"{method} {path} did not return JSON") from err
 
@@ -272,10 +286,10 @@ class ProtectClient:
     async def snapshot(self, camera_id: str, *, high_quality: bool) -> bytes:
         """Return a JPEG image."""
         params = {"highQuality": "true" if high_quality else "false"}
-        response = await self._request("GET", f"/cameras/{camera_id}/snapshot", params=params)
-        if not response.content.startswith(b"\xff\xd8"):
+        image = await self._request("GET", f"/cameras/{camera_id}/snapshot", params=params)
+        if not image.startswith(b"\xff\xd8"):
             raise ProtectError("The snapshot is not a JPEG image")
-        return response.content
+        return image
 
     async def lights(self) -> list[Light]:
         """Return the flood lights that are devices of their own."""

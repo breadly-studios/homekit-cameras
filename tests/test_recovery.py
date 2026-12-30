@@ -306,6 +306,7 @@ def test_one_device_cannot_push_out_a_phone(monkeypatch: pytest.MonkeyPatch) -> 
 
     class Connection:
         hap_crypto = None
+        is_silent = knows_code = False
 
         def __init__(self, host: str, port: int) -> None:
             self.peername = (host, port)

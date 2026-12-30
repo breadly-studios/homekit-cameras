@@ -88,8 +88,9 @@ def test_only_sensible_targets(url: str, codec: str, rate: int, expected: str | 
         assert TalkTarget.from_session(session).url == expected
 
 
-def rtp(sequence: int, payload: bytes, kind: int = 110) -> bytes:
-    return struct.pack("!BBHII", 0x80, kind, sequence % 65536, sequence * 960, 7) + payload
+def rtp(sequence: int, payload: bytes, kind: int = 110, source: int = 7) -> bytes:
+    head = (0x80, kind, sequence % 65536, sequence * 960, source)
+    return struct.pack("!BBHII", *head) + payload
 
 
 def test_receiver_takes_only_the_voice_of_its_phone() -> None:
@@ -104,6 +105,7 @@ def test_receiver_takes_only_the_voice_of_its_phone() -> None:
     async def main() -> None:
         heard: list[bytes] = []
         receiver = Receiver("127.0.0.1", "127.0.0.1", key, heard.append)
+        receiver.own_ssrc = 77
         stranger = Receiver("127.0.0.1", "192.0.2.7", key, heard.append)
         for one in (receiver, stranger):
             one.start({})
@@ -115,6 +117,7 @@ def test_receiver_takes_only_the_voice_of_its_phone() -> None:
                 b"",
                 os.urandom(80),
                 sender(os.urandom(30)).protect(rtp(65535, voice[4])),
+                sealed(rtp(65535, voice[4], source=77)),  # The sound of the camera.
                 sealed(rtp(65535, voice[1])),
                 sealed(rtp(1, voice[2])),
                 sealed(rtp(0, voice[4])),  # Too late.

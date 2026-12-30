@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 from dataclasses import replace
 from datetime import datetime
 from functools import partial
+from typing import Any
 
 from . import ffmpeg
 from .config import Config
@@ -32,6 +33,8 @@ OLD_SNAPSHOT_AGE = 90.0
 # The codec can change in Protect while the URL stays, so look again.
 STREAM_AGE = 3600.0
 PREBUFFER_SECONDS = 4.0
+# So many pictures at once keep four cameras quick without filling a small server.
+MAX_SCALING = 4
 # Larger pictures than this are worth asking for the full resolution.
 SMALL_SNAPSHOT_WIDTH = 640
 # What phones usually ask for in a live view.
@@ -44,8 +47,15 @@ class CameraVideo:
     """The video side of one camera."""
 
     def __init__(
-        self, camera_id: str, name: str, hub: Hub, relay: RtspRelay, config: Config
+        self,
+        camera_id: str,
+        name: str,
+        hub: Hub,
+        relay: RtspRelay,
+        config: Config,
+        scaling: asyncio.Semaphore | None = None,
     ) -> None:
+        """``scaling`` is shared by all cameras."""
         self.camera_id = camera_id
         self._last_name = name
         self._hub = hub
@@ -65,6 +75,9 @@ class CameraVideo:
         # The pictures that are on their way, with the time of asking.
         self._fetches: dict[bool, asyncio.Task[tuple[float, bytes]]] = {}
         self._snapshots: dict[bool, tuple[float, bytes]] = {}
+        # The pictures that are being scaled, by the time of asking and the size.
+        self._scaled: dict[tuple[float, bool, int, int], asyncio.Task[bytes]] = {}
+        self._scaling = scaling or asyncio.Semaphore(MAX_SCALING)
         self._event_at = float("-inf")
         self._no_picture: tuple[str, bool] | None = None
         self.last_snapshot: SnapshotNote | None = None
@@ -221,7 +234,7 @@ class CameraVideo:
             else:
                 result, age = (FRESH, None) if fetched else (REUSED, asked - taken)
             try:
-                return await ffmpeg.resize_jpeg(image, width, height)
+                return await self._scale((taken, high, width, height), image)
             except ffmpeg.FfmpegSlow as err:
                 # A picture that is too large is better than none.
                 log.warning("%s: the server is too busy to scale a picture: %s", self.name, err)
@@ -235,6 +248,21 @@ class CameraVideo:
             raise
         finally:
             self._note_snapshot(asked, SnapshotNote(at, loop.time() - asked, result, age))
+
+    async def _scale(self, what: tuple[float, bool, int, int], image: bytes) -> bytes:
+        """Scale a picture. Phones that ask for the same share the result."""
+        if (task := self._scaled.get(what)) is None:
+            task = asyncio.create_task(self._scale_one(image, *what[2:]))
+            self._scaled[what] = task
+            task.add_done_callback(lambda _: self._scaled.pop(what, None))
+        return await asyncio.shield(task)
+
+    async def _scale_one(self, image: bytes, width: int, height: int) -> bytes:
+        try:
+            async with asyncio.timeout(ffmpeg.RESIZE_TIMEOUT), self._scaling:
+                return await ffmpeg.resize_jpeg(image, width, height)
+        except TimeoutError as err:
+            raise ffmpeg.FfmpegSlow("too many pictures at once") from err
 
     def _note_snapshot(self, asked: float, note: SnapshotNote) -> None:
         self.last_snapshot = note
@@ -325,7 +353,7 @@ class CameraVideo:
         # A phone may not like many pictures at once, so a copy starts as usual.
         warm = not choice.copy and self._is_warm(choice.quality)
         if warm and self._warm is not None:
-            url = self._warm.local_url
+            url = self._warm.local_url()
         command = ffmpeg.live_command(
             url, choice, request, feed.video_url, feed.audio_url, warm=warm
         )
@@ -473,7 +501,9 @@ class CameraVideo:
             await fragments.aclose()
 
     async def close(self) -> None:
-        tasks = [*self._fetches.values(), *([self._upgrade] if self._upgrade else [])]
+        tasks: list[asyncio.Task[Any]] = [*self._fetches.values(), *self._scaled.values()]
+        if self._upgrade is not None:
+            tasks.append(self._upgrade)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

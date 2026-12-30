@@ -155,6 +155,8 @@ class Receiver:
     ) -> None:
         self._sender = sender
         self._on_payload = on_payload
+        # The number of the sound that goes to the phone, with the same key.
+        self.own_ssrc: int | None = None
         self._last: int | None = None
         self._reading = False
         self._socket: socket.socket | None = None
@@ -206,6 +208,9 @@ class Receiver:
             if len(data) < 12 or data[1] in _RTCP_TYPES:
                 continue
             if not is_allowed_sender(sender[:2], self._sender):
+                continue
+            if int.from_bytes(data[8:12]) == self.own_ssrc:
+                # Our own sound that somebody sent back.
                 continue
             try:
                 packet = parse_rtp_packet(self._srtp.unprotect(data))

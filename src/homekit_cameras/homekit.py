@@ -19,9 +19,11 @@ from typing import Any
 
 import pylibsrtp
 from pyhap import camera as hap
+from pyhap import tlv
 from pyhap.accessory import Bridge
 from pyhap.accessory_driver import AccessoryDriver
 from pyhap.const import CATEGORY_BRIDGE
+from pyhap.hap_handler import HAP_TLV_STATES, HAP_TLV_TAGS
 from pyhap.hap_protocol import HAPServerProtocol
 from pyhap.hap_server import HAPServer
 from pyhap.hds_recording import RecordingPacket
@@ -79,6 +81,9 @@ STRANGER_REQUESTS = 20
 STRANGER_BYTES = 65536
 STRANGER_STEPS = 300
 STRANGER_TIMEOUT = 300.0
+# How often and how far apart to try once more when the app ends and the
+# pairing could not be stored. Docker waits 10 seconds in all.
+LAST_TRIES = (0.0, 1.0, 2.0)
 # How long the answer to a removal may take before the removed device is cut off.
 FAREWELL = 1.0
 _BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -195,6 +200,10 @@ class Recorder:
         await self._video.buffer.stop()
 
 
+class TurnedOff(Exception):
+    """Nobody may see the camera now."""
+
+
 class CameraAccessory(hap.Camera):  # type: ignore[misc]
     """One camera in Apple Home, in the established (not iOS 27) mode."""
 
@@ -309,10 +318,23 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         size = configuration.video.attributes[0]
         self.video.set_recording_size(size.width, size.height)
 
+    @property
+    def streaming_allowed(self) -> bool:
+        """Whether the camera is on in Apple Home, which only one with recording can tell.
+
+        HAP-python refuses and ends live views by this.
+        """
+        return bool(self.homekit_camera_active and super().streaming_allowed)
+
     async def async_get_snapshot(self, image_size: dict[str, Any]) -> bytes:
         width = int(image_size.get("image-width", 1280))
         height = int(image_size.get("image-height", 720))
-        return await self.video.snapshot(width, height)
+        if self.streaming_allowed:
+            image = await self.video.snapshot(width, height)
+            # It may have been turned off meanwhile.
+            if self.streaming_allowed:
+                return image
+        raise TurnedOff("The camera is turned off in Apple Home")
 
     def set_endpoints(self, value: str, stream_idx: int | None = None) -> str:
         """Prepare a view, and drop the oldest ones that never started."""
@@ -330,6 +352,8 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
             log.warning("%s: no live view: %d are open", self.display_name, LIVE_VIEWS)
             return False
         started = self._starting[session_id] = asyncio.Event()
+        if isinstance(receiver := session_info.get("audio_backchannel"), Receiver):
+            receiver.own_ssrc = config.get("a_ssrc")
         try:
             return await self._start_view(session_id, config)
         finally:
@@ -342,6 +366,7 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
     async def _start_view(self, session_id: Any, config: dict[str, Any]) -> bool:
         try:
             request = live_request(config)
+            check_target(request.video.address, self.stream_address)
             careful = request.not_at_home or self._whereabouts.not_at_home(request.video.address)
             log.info(
                 "%s: live view for %s: %d kbit/s, sound packets of %d ms; %s",
@@ -450,6 +475,18 @@ class CameraAccessory(hap.Camera):  # type: ignore[misc]
         await self._drop_view(session_id)
 
 
+def check_target(address: str, own: str) -> None:
+    """Raise if a phone cannot have this address.
+
+    One in this computer itself is only possible while the bridge is there too.
+    """
+    ip = ipaddress.ip_address(address)
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    inside = ip.is_loopback and not ipaddress.ip_address(own).is_loopback
+    if inside or ip.is_multicast or ip.is_unspecified:
+        raise ValueError(f"{address} cannot be the address of a phone")
+
+
 def live_request(config: dict[str, Any]) -> LiveRequest:
     """Translate HAP-python's stream configuration."""
     address = str(ipaddress.ip_address(config["address"]))
@@ -515,14 +552,24 @@ class Connections(dict[Any, Any]):
     def __setitem__(self, handle: Any, connection: Any) -> None:
         super().__setitem__(handle, connection)
         strangers = [c for c in self.values() if c.hap_crypto is None]
+        same = [c for c in strangers if c.peername[0] == connection.peername[0]]
+        if len(same) > STRANGERS_PER_ADDRESS:
+            strangers = same
+        elif len(strangers) <= MAX_STRANGERS:
+            return
+        # First those that never asked for anything a phone would ask for. One
+        # that has given the right code only goes when there is no other. The
+        # newest stays: it had no time to ask yet.
+        strangers = [c for c in strangers if c is not connection]
+        strangers = (
+            [c for c in strangers if c.is_silent]
+            or [c for c in strangers if not c.knows_code]
+            or strangers
+        )
+        # Whoever has the most loses its oldest, so that one device which
+        # opens many cannot push out a phone that is just connecting.
         count = Counter(c.peername[0] for c in strangers)
-        address = connection.peername[0]
-        if count[address] <= STRANGERS_PER_ADDRESS:
-            if len(strangers) <= MAX_STRANGERS:
-                return
-            # Whoever has the most loses its oldest, so that one device which
-            # opens many cannot push out a phone that is just connecting.
-            address = max(count, key=lambda a: count[a])
+        address = max(count, key=lambda a: count[a])
         next(c for c in strangers if c.peername[0] == address).cut()
 
     def close_silent(self) -> None:
@@ -541,6 +588,10 @@ class Connection(HAPServerProtocol):  # type: ignore[misc]
         self._requests = 0
         self._steps = 0
         self._farewell: asyncio.TimerHandle | None = None
+        # Whether it has yet to begin to pair or to prove that it is paired,
+        # and whether it has given the right pairing code.
+        self.is_silent = True
+        self.knows_code = False
 
     def cut(self) -> None:
         """Close without waiting for the other side to take what is left."""
@@ -580,7 +631,19 @@ class Connection(HAPServerProtocol):  # type: ignore[misc]
 
     def _process_response(self, response: Any) -> None:
         self._requests += 1
+        if self.hap_crypto is None:
+            self._note_progress(response)
         super()._process_response(response)
+
+    def _note_progress(self, response: Any) -> None:
+        if response.status_code != 200 or self.handler.path not in ("/pair-setup", "/pair-verify"):
+            return
+        with contextlib.suppress(IndexError, KeyError, ValueError):
+            answer = tlv.decode(response.body)
+            if HAP_TLV_TAGS.ERROR_CODE not in answer:
+                self.is_silent = False
+                if self.handler.path == "/pair-setup":
+                    self.knows_code = answer[HAP_TLV_TAGS.SEQUENCE_NUM] >= HAP_TLV_STATES.M4
 
     def _refuse(self) -> None:
         log.info("%s sent too much without being paired, closing", self.peername)
@@ -706,6 +769,11 @@ class HomeKit:
         return bool(self._driver.state.paired)
 
     @property
+    def unsaved(self) -> bool:
+        """Whether the last change of the pairing is not on the disk yet."""
+        return bool(self._driver.unsaved)
+
+    @property
     def pin(self) -> str:
         return str(self._driver.state.pincode.decode())
 
@@ -798,3 +866,9 @@ class HomeKit:
             self._tidy.cancel()
             with contextlib.suppress(OSError):
                 await self._driver.async_stop()
+            for wait in LAST_TRIES:
+                if self._driver.unsaved:
+                    await asyncio.sleep(wait)
+                    await asyncio.to_thread(self._driver.persist)
+            if self._driver.unsaved:
+                log.error("The last change of the pairing is lost, look at Apple Home")

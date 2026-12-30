@@ -24,6 +24,9 @@ RUN uv sync --frozen
 CMD ["uv", "run", "--no-sync", "pytest", "-q"]
 
 FROM base
+# Nothing is installed at run time, so pip is only something more to keep up to date.
+RUN python -m pip uninstall --yes --root-user-action=ignore pip \
+    && rm -rf /usr/local/lib/python3.*/ensurepip
 RUN useradd --uid 1000 --no-create-home --shell /usr/sbin/nologin app \
     && install -d -o app -g app /data
 COPY --from=build /app/.venv /app/.venv

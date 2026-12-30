@@ -73,6 +73,7 @@ class Status:
     lights: list[LightRow] = field(default_factory=list)
     lights_offered: bool = False
     lights_error: str | None = None
+    pairing_unsaved: bool = False
 
     def public(self) -> dict[str, object]:
         data = asdict(self)
@@ -105,6 +106,9 @@ def render(status: Status) -> str:
     if status.paired:
         parts.append(f"<p>Apple Home: {look.state('good', 'Paired')}</p>")
     parts.append("</div>")
+    if status.pairing_unsaved:
+        text = "The last change of the pairing could not be stored. A restart would lose it"
+        parts.append(f"<p>{look.state('critical', text)}. Look at the disk of the data folder.</p>")
     if status.pin and status.uri and not status.paired:
         parts.append(
             '<h2 class="br-section-title">Pair with Apple Home</h2>'
@@ -230,6 +234,8 @@ class StatusServer:
         self._healthy = healthy
         self._server: asyncio.Server | None = None
         self._open: dict[asyncio.StreamWriter, str] = {}
+        # Those among them that have sent a whole request.
+        self._asked: set[asyncio.StreamWriter] = set()
 
     async def start(self, host: str, port: int) -> int:
         self._server = await asyncio.start_server(self._handle, host, port, limit=16384)
@@ -241,19 +247,23 @@ class StatusServer:
             self._server.close()
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        silent = self._open.keys() - self._asked
         self._open[writer] = (writer.get_extra_info("peername") or ("",))[0]
         if len(self._open) > MAX_CONNECTIONS:
-            # Whoever has the most loses its oldest, so that one device cannot
-            # keep the health check or anyone else out.
-            count = Counter(self._open.values())
+            # First those that have not asked for anything. Whoever has the most
+            # loses its oldest, so that one device cannot keep the health check
+            # or anyone else out.
+            some = {w: a for w, a in self._open.items() if w in silent} or self._open
+            count = Counter(some.values())
             greedy = max(count, key=lambda address: count[address])
-            oldest = next(w for w, address in self._open.items() if address == greedy)
+            oldest = next(w for w, address in some.items() if address == greedy)
             del self._open[oldest]
             oldest.transport.abort()
         try:
             await self._serve(reader, writer)
         finally:
             self._open.pop(writer, None)
+            self._asked.discard(writer)
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         with contextlib.suppress(
@@ -261,6 +271,7 @@ class StatusServer:
         ):
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 head = await reader.readuntil(b"\r\n\r\n")
+                self._asked.add(writer)
                 parts = head.split(b"\r\n", 1)[0].decode("latin-1").split(" ")
                 method, path = (parts[0], parts[1].split("?")[0]) if len(parts) == 3 else ("", "")
                 writer.write(self._answer(method, path, _host(head)))

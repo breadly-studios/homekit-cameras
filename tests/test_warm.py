@@ -119,8 +119,8 @@ class Ffmpeg:
     """Joins the stream like ffmpeg does."""
 
     async def join(self, stream: WarmStream, path: str = "") -> str:
-        url = path or stream.local_url
-        port = int(stream.local_url.split(":")[2].split("/")[0])
+        self.url = url = path or stream.local_url()
+        port = int(url.split(":")[2].split("/")[0])
         self.reader, self.writer = await asyncio.open_connection("127.0.0.1", port)
         await self._ask("OPTIONS", url)
         description = await self._ask("DESCRIBE", url)
@@ -187,9 +187,11 @@ def test_a_view_gets_everything_since_the_keyframe() -> None:
             assert await ffmpeg.packet() == (VIDEO, rtp(3000, FRAME))
             assert await ffmpeg.packet() == (0, rtp(5, b"sound"))
 
-            # Another user of the server cannot guess the name of the stream.
-            with pytest.raises((AssertionError, asyncio.IncompleteReadError, OSError)):
-                await Ffmpeg().join(stream, stream.local_url[:-4] + "0000")
+            # Another user of the server can neither guess an address nor use one again.
+            for address in (stream.local_url()[:-4] + "0000", ffmpeg.url):
+                with pytest.raises((AssertionError, asyncio.IncompleteReadError, OSError)):
+                    await Ffmpeg().join(stream, address)
+            assert len(stream._readers) == 1
             ffmpeg.writer.close()
             await until(lambda: not stream._readers)
 
