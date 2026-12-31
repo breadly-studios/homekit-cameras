@@ -291,7 +291,11 @@ def test_recording_is_ready_soon_after_a_long_outage(media_folder: Path, tmp_pat
             await asyncio.sleep(2)
             assert not buffer.filled
             fake.set_state(yard_id, CONNECTED)
-            await until(lambda: buffer.filled, 8 * patience())
+            # Without waiting for the end of that pause. Looking at the streams again and the
+            # first piece of video take about 8 seconds more.
+            await until(lambda: attempts == 4, 2 * patience())
+            await until(lambda: buffer.filled, 20 * patience())
+            assert attempts == 4
             await phone.close()
         await fake.stop()
 

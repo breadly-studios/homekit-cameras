@@ -157,6 +157,8 @@ class Receiver:
         self._on_payload = on_payload
         # The number of the sound that goes to the phone, with the same key.
         self.own_ssrc: int | None = None
+        # Whether the log has said that such sound came back.
+        self._told = False
         self._last: int | None = None
         self._reading = False
         self._socket: socket.socket | None = None
@@ -211,6 +213,9 @@ class Receiver:
                 continue
             if int.from_bytes(data[8:12]) == self.own_ssrc:
                 # Our own sound that somebody sent back.
+                if not self._told:
+                    self._told = True
+                    log.debug("Talking: dropped sound with the number of the camera's own stream")
                 continue
             try:
                 packet = parse_rtp_packet(self._srtp.unprotect(data))

@@ -27,7 +27,10 @@ DESCRIBE_TIMEOUT = 3.0
 # How long an address waits for its ffmpeg, and a connection for its first request.
 UNUSED = 60.0
 FIRST_REQUEST = 10.0
-# Connections that have not shown a valid address yet.
+# An ffmpeg asks at once. Many may come in the same moment, when all cameras are back.
+PROMPT = 1.0
+MAX_ARRIVING = 256
+# Connections that have not asked for anything after that time.
 MAX_WAITING = 16
 # A connection on which nothing moves for this long is dead.
 IDLE = 120.0
@@ -53,6 +56,8 @@ class Door:
     def __init__(self) -> None:
         # What each name stands for, and when it was made.
         self._names: dict[str, tuple[str, float]] = {}
+        # Both without a request so far, the oldest first.
+        self._arriving: dict[asyncio.StreamWriter, None] = {}
         self._waiting: dict[asyncio.StreamWriter, None] = {}
 
     def add(self, meaning: str = "") -> str:
@@ -70,16 +75,18 @@ class Door:
 
         The name is used up then. Without a valid one there is no result.
         """
-        self._waiting[writer] = None
-        if len(self._waiting) > MAX_WAITING:
-            next(iter(self._waiting)).transport.abort()
+        self._arriving[writer] = None
+        self._limit(self._arriving, MAX_ARRIVING)
+        silent = asyncio.get_running_loop().call_later(PROMPT, self._still_silent, writer)
         try:
             async with asyncio.timeout(FIRST_REQUEST):
                 request = await reader.readuntil(b"\r\n\r\n")
         except (OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             return None
         finally:
-            del self._waiting[writer]
+            silent.cancel()
+            self._arriving.pop(writer, None)
+            self._waiting.pop(writer, None)
         address = rf"[A-Z_]+ rtsp://127\.0\.0\.1:{port}(/[0-9a-f]{{32}})[/ ]".encode()
         if (match := re.match(address, request)) is None:
             return None
@@ -87,6 +94,19 @@ class Door:
         if asyncio.get_running_loop().time() - made >= UNUSED:
             return None
         return name, meaning, request
+
+    def _still_silent(self, writer: asyncio.StreamWriter) -> None:
+        if writer in self._arriving:
+            del self._arriving[writer]
+            self._waiting[writer] = None
+            self._limit(self._waiting, MAX_WAITING)
+
+    @staticmethod
+    def _limit(connections: dict[asyncio.StreamWriter, None], most: int) -> None:
+        if len(connections) > most:
+            oldest = next(iter(connections))
+            del connections[oldest]
+            oldest.transport.abort()
 
 
 class RtspRelay:

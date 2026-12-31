@@ -200,12 +200,17 @@ class CameraVideo:
         if (now := self._keeps_buffer()) is None:
             return
         if quality != now[0]:
+            if quality in self._failed:
+                return  # it broke off while it was measured; the next look decides
             self.buffer.renew(partial(self._read_from, quality, info))
             return
         self.buffer.stay()
-        if info == replace(now[1], keyframe_interval=info.keyframe_interval):
-            # Decides whether the next recording is a copy.
-            self._buffered = now[0], info
+        interval = info.keyframe_interval
+        measured = replace(now[1], keyframe_interval=interval)
+        if interval is not None or info == measured:
+            # Decides whether the next recording is a copy. The rest stays as it
+            # was when the buffer began to read, even if ffprobe now differs.
+            self._buffered = now[0], measured
 
     def _read_from(self, quality: str, info: StreamInfo) -> Source:
         self._buffered = (quality, info)
@@ -218,6 +223,8 @@ class CameraVideo:
             )
         except (FfmpegError, ValueError) as err:
             self._failed.add(quality)
+            # It may be where the buffer was about to move; the next check knows.
+            self.buffer.stay()
             # Look again soon.
             self._looked.pop(quality, None)
             self.last_error = f"Stream {quality}: {self._relay.last_error or err}"
@@ -505,6 +512,9 @@ class CameraVideo:
             url, info = self._known[quality]
             if not choice.copy or choice.info.keyframe_interval is not None:
                 return quality, info
+            if again and quality in self._measured:
+                # There was too little to measure, so it is converted.
+                return quality, replace(info, keyframe_interval=float("inf"))
             # Copying needs a keyframe in every fragment, so measure.
             try:
                 interval = await ffmpeg.keyframe_interval(self._url(quality))
@@ -514,7 +524,9 @@ class CameraVideo:
                 interval = None
             if interval is None:
                 if info.keyframe_interval is None:
-                    # Converting always works; measure again the next time.
+                    # Converting always works; measure again after the next look.
+                    if again:
+                        self._measured.add(quality)
                     return quality, replace(info, keyframe_interval=float("inf"))
                 # The earlier value counts until the next look.
                 self._measured.add(quality)

@@ -381,8 +381,25 @@ def test_only_a_known_address_reaches_the_console(monkeypatch: pytest.MonkeyPatc
             assert await ask(bad) == 0
         assert await ask(options(relay.local_url(url), "Content-Length: 70000\r\n")) == 0
         assert not reached
-        # Silent ones cannot keep an ffmpeg out.
+        # Many that come in the same moment all get in, also while others are silent.
         silent = [await asyncio.open_connection("127.0.0.1", relay._port) for _ in range(40)]
+        urls = [relay.local_url(url) for _ in range(40)]
+        burst = [await asyncio.open_connection("127.0.0.1", relay._port) for _ in urls]
+        for one, (_, writer) in zip(urls, burst, strict=True):
+            writer.write(options(one).encode())
+        answers = await asyncio.gather(*(r.read(15) for r, _ in burst), return_exceptions=True)
+        assert answers == [b"RTSP/1.0 200 OK"] * 40
+        silent += burst
+        # Those that stay silent are few, and cannot keep an ffmpeg out.
+        monkeypatch.setattr(relay_module, "FIRST_REQUEST", 60.0)
+        monkeypatch.setattr(relay_module, "PROMPT", 0.2)
+        silent += [await asyncio.open_connection("127.0.0.1", relay._port) for _ in range(40)]
+        await until(lambda: len(relay._door._waiting) == 16 and not relay._door._arriving)
+        assert await ask(options(relay.local_url(url))) == 1
+        monkeypatch.setattr(relay_module, "PROMPT", 60.0)
+        monkeypatch.setattr(relay_module, "MAX_ARRIVING", 20)
+        silent += [await asyncio.open_connection("127.0.0.1", relay._port) for _ in range(40)]
+        await until(lambda: len(relay._door._arriving) == 20)
         assert await ask(options(relay.local_url(url))) == 1
         for _, writer in silent:
             writer.close()

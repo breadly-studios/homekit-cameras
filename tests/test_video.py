@@ -204,6 +204,84 @@ def test_the_keyframes_are_measured_again(monkeypatch: pytest.MonkeyPatch, low_c
     run(main, 10)
 
 
+def test_new_keyframes_count_when_something_else_changed_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def main() -> None:
+        streams = Streams(monkeypatch, high=HIGH)
+        video = make_video()
+        video._hub.states["a"].streams = {"high": "high"}
+        monkeypatch.setattr(Prebuffer, "running", True)
+        await video._buffer_source()
+        streams.working["high"] = replace(HIGH, fps=20)
+        streams.interval = 9.0
+        video._looked.clear()
+        await video.probe()
+        await until(lambda: video._buffered == ("high", replace(HIGH, keyframe_interval=9.0)), 2)
+        await video.close()
+
+    run(main, 5)
+
+
+@pytest.mark.parametrize("planned", [False, True])
+def test_the_buffer_does_not_move_to_a_stream_that_just_failed(
+    monkeypatch: pytest.MonkeyPatch, planned: bool
+) -> None:
+    async def main() -> None:
+        streams = Streams(monkeypatch, medium=MEDIUM)
+        video = make_video()
+        monkeypatch.setattr(Prebuffer, "running", True)
+        await video._buffer_source()
+        streams.working["high"] = HIGH
+        if not planned:
+            streams.measuring.clear()
+        await video.probe()
+        if planned:
+            await until(lambda: video.buffer._switch is not None)
+            streams.measuring.clear()  # the next check takes a while
+        else:
+            await asyncio.sleep(0.01)
+        del streams.working["high"]
+        video._looked.clear()
+        await video.probe()
+        assert video.buffer._switch is None
+        streams.measuring.set()
+        assert video._check is not None
+        await video._check
+        assert video.buffer._switch is None
+        await video.close()
+
+    run(main, 5)
+
+
+def test_a_stream_that_was_never_measured_is_spared_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def main() -> None:
+        Streams(monkeypatch, high=HIGH)
+        tries = 0
+
+        async def nothing(url: str) -> None:
+            nonlocal tries
+            tries += 1
+
+        monkeypatch.setattr(ffmpeg, "keyframe_interval", nothing)
+        video = make_video()
+        video._hub.states["a"].streams = {"high": "high"}
+        monkeypatch.setattr(Prebuffer, "running", True)
+        await video._buffer_source()
+        for _ in range(4):
+            await video.probe()
+            await asyncio.sleep(0.01)
+        assert tries == 2, "once at the start and once more"
+        assert video._buffered == ("high", replace(HIGH, keyframe_interval=float("inf")))
+        video._looked.clear()
+        await video.probe()
+        await asyncio.sleep(0.01)
+        assert tries == 3, "again after the next look"
+        await video.close()
+
+    run(main, 5)
+
+
 def test_a_planned_switch_is_withdrawn(monkeypatch: pytest.MonkeyPatch) -> None:
     """While a recording runs, the better stream can turn out to be broken again."""
 

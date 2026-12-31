@@ -93,7 +93,8 @@ def rtp(sequence: int, payload: bytes, kind: int = 110, source: int = 7) -> byte
     return struct.pack("!BBHII", *head) + payload
 
 
-def test_receiver_takes_only_the_voice_of_its_phone() -> None:
+def test_receiver_takes_only_the_voice_of_its_phone(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("DEBUG", "homekit_cameras.talk")
     key = os.urandom(30)
 
     def sender(with_key: bytes) -> pylibsrtp.Session:
@@ -117,7 +118,7 @@ def test_receiver_takes_only_the_voice_of_its_phone() -> None:
                 b"",
                 os.urandom(80),
                 sender(os.urandom(30)).protect(rtp(65535, voice[4])),
-                sealed(rtp(65535, voice[4], source=77)),  # The sound of the camera.
+                *[sealed(rtp(65535, voice[4], source=77))] * 2,  # The sound of the camera.
                 sealed(rtp(65535, voice[1])),
                 sealed(rtp(1, voice[2])),
                 sealed(rtp(0, voice[4])),  # Too late.
@@ -129,6 +130,7 @@ def test_receiver_takes_only_the_voice_of_its_phone() -> None:
                 await asyncio.sleep(0.01)
             await until(lambda: len(heard) >= 4)
             assert heard == voice[:4]
+            assert caplog.text.count("the camera's own stream") == 1
             receiver.stop()
             receiver.stop()
             stranger.stop()

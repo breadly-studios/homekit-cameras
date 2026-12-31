@@ -7,7 +7,7 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-}
     # The version that Portainer shows, the same as in pyproject.toml. Both are
     # set by the release tool. The image is built on every deploy, never pulled.
-    image: homekit-cameras:0.6.5
+    image: homekit-cameras:0.6.7
     pull_policy: build
     restart: unless-stopped
     # Apple Home finds bridges with multicast DNS, which does not reach a
