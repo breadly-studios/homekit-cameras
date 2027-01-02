@@ -46,7 +46,7 @@ h2{margin:var(--space-32) 0 var(--space-12)}.scroll{overflow-x:auto;padding:var(
 .br-table td{vertical-align:top}.br-table tr:last-child td{border-bottom:0}
 main>p{margin-top:var(--space-12)}.pin{margin-top:var(--space-12);font:600 1.75rem var(--font-mono)}
 .qr{width:14rem;margin-top:var(--space-12)}
-small{font-size:13px;color:var(--text-muted)}footer{margin-top:var(--space-24)}
+small{font-size:.8125rem;color:var(--text-muted)}footer{margin-top:var(--space-24)}
 footer a{color:inherit}
 """
 

@@ -1,4 +1,4 @@
-/* Breadly Studios design language 1.8.0 */
+/* Breadly Studios design language 1.11.0 */
 
 /* Built by build.py from Homelab/design-language. Do not edit a copy: change it there, then update.
 
@@ -134,16 +134,16 @@
 }
 
 /* Type */
-.br-display { font: 700 42px/1.05 var(--font-sans); letter-spacing: -0.02em; }
-.br-page-title { font: 700 30px/1.15 var(--font-sans); letter-spacing: -0.01em; }
-.br-section-title { font: 700 21px/1.25 var(--font-sans); letter-spacing: -0.01em; }
-.br-panel-title { font: 700 16px/1.35 var(--font-sans); }
-.br-body { font: 400 16px/1.5 var(--font-sans); }
-.br-body-dense { font: 400 14px/1.45 var(--font-sans); }
-.br-label { font: 400 13px/1.35 var(--font-sans); }
-.br-figure-hero { font: 400 96px/1 var(--font-sans); letter-spacing: -0.03em; }
-.br-figure { font: 700 26px/1.25 var(--font-sans); }
-.br-code { font: 600 14px/1.45 var(--font-mono); }
+.br-display { font: 700 2.625rem/1.05 var(--font-sans); letter-spacing: -0.02em; }
+.br-page-title { font: 700 1.875rem/1.15 var(--font-sans); letter-spacing: -0.01em; }
+.br-section-title { font: 700 1.3125rem/1.25 var(--font-sans); letter-spacing: -0.01em; }
+.br-panel-title { font: 700 1rem/1.35 var(--font-sans); }
+.br-body { font: 400 1rem/1.5 var(--font-sans); }
+.br-body-dense { font: 400 0.875rem/1.45 var(--font-sans); }
+.br-label { font: 400 0.8125rem/1.35 var(--font-sans); }
+.br-figure-hero { font: 400 6rem/1 var(--font-sans); letter-spacing: -0.03em; }
+.br-figure { font: 700 1.625rem/1.25 var(--font-sans); }
+.br-code { font: 600 0.875rem/1.45 var(--font-mono); }
 
 /* Breadly Studios: Night Shift.
    The colors of the Calls Holding menu, career and settings pages, with everything a data-heavy app needs.
@@ -409,42 +409,589 @@
   --shadow-dialog: 0 12px 40px rgba(20,18,42,0.25);
 }
 
+/* Breadly Studios: Colorado.
+   For projects about Colorado, nature and conservation: the blue of the mountain sky and the gold of the aspens.
+   The base values are the palette that the owner of the projects chose, and stay exactly as they are: the surfaces, text,
+   text-muted, highlight, border, border-muted, primary, secondary, danger, warning, success and info. Everything else is
+   derived from them. Dark is the default of the two: data-theme="colorado", and "colorado-light" for the light one. */
+[data-theme="colorado"] {
+  color-scheme: dark;
+  /* Surfaces: page, panel, raised panel, hovered or chosen */
+  --bg-dark: oklch(0.1 0.065 248);
+  --bg: oklch(0.15 0.065 248);
+  --bg-raised: oklch(0.2 0.065 248);
+  --bg-light: oklch(0.2 0.065 248);
+  --bg-hover: oklch(0.25 0.08 248);
+  --side: oklch(0.1 0.065 248);
+  --side-text: oklch(0.96 0.1 248);
+
+  /* Lines. border-control is the only one with 3:1, so use it for inputs and buttons */
+  --border-muted: oklch(0.3 0.13 248);
+  --border: oklch(0.4 0.13 248);
+  --border-control: oklch(0.56 0.13 248);
+  --highlight: oklch(0.5 0.13 248);
+
+  /* Text: strong, soft, muted. Use heading-small for small panel headings */
+  --text: oklch(0.96 0.1 248);
+  --text-soft: oklch(0.88 0.1 248);
+  --text-muted: oklch(0.76 0.1 248);
+  --heading-small: oklch(0.82 0.11 72);
+  --link: oklch(0.76 0.13 248);
+
+  /* Accents: blue for links and what is active, gold for the focus ring and the mark on the chosen item */
+  --primary: oklch(0.76 0.13 248);
+  --secondary: oklch(0.76 0.13 68);
+  --on-fill: oklch(0.1 0.065 248);
+  --toast: oklch(0.76 0.13 68);
+  --on-toast: oklch(0.15 0.065 248);
+
+  /* The one main button on a page */
+  --action: oklch(0.76 0.13 248);
+  --on-action: oklch(0.1 0.065 248);
+
+  /* Focus and selection */
+  --focus: oklch(0.76 0.13 68);
+  --select-bg: oklch(0.25 0.08 248);
+  --select-border: oklch(0.76 0.13 248);
+  --select-mark: oklch(0.76 0.13 68);
+  --text-selection: oklch(0.4 0.13 248);
+
+  /* Status. text: words and icons. fill: badges and dots, with on-status on top. soft: panel background, with normal text or the status text on top */
+  --good-text: oklch(0.78 0.15 160);
+  --good-fill: oklch(0.78 0.15 160);
+  --good-soft: oklch(0.27 0.05 170);
+  --good-border: oklch(0.47 0.09 165);
+  --warning-text: oklch(0.82 0.15 95);
+  --warning-fill: oklch(0.82 0.15 95);
+  --warning-soft: oklch(0.29 0.045 90);
+  --warning-border: oklch(0.52 0.09 92);
+  --critical-text: oklch(0.72 0.17 30);
+  --critical-fill: oklch(0.64 0.21 28);
+  --critical-soft: oklch(0.28 0.08 25);
+  --critical-border: oklch(0.5 0.13 28);
+  --info-text: oklch(0.76 0.11 260);
+  --info-fill: oklch(0.7 0.13 260);
+  --info-soft: oklch(0.29 0.07 260);
+  --info-border: oklch(0.5 0.11 260);
+  --neutral-text: oklch(0.76 0.03 248);
+  --neutral-fill: oklch(0.76 0.03 248);
+  --neutral-soft: oklch(0.27 0.03 248);
+  --neutral-border: oklch(0.48 0.04 248);
+  --on-status: oklch(0.1 0.065 248);
+
+  /* Shared Breadly names for the same states */
+  --good: oklch(0.78 0.15 160);
+  --warn: oklch(0.82 0.15 95);
+  --error: oklch(0.72 0.17 30);
+  --critical: oklch(0.64 0.21 28);
+  --success: oklch(0.7 0.13 160);
+  --warning: oklch(0.7 0.13 100);
+  --danger: oklch(0.7 0.13 30);
+  --info: oklch(0.7 0.13 260);
+
+  /* Chart series, in this order: sky, aspen, then the rest. chart-other gathers what is left */
+  --chart-1: #60aaf3;
+  --chart-2: #e5a14b;
+  --chart-3: #93739a;
+  --chart-4: #a0e6ea;
+  --chart-5: #7758da;
+  --chart-6: #be4a1b;
+  --chart-7: #ce9cd9;
+  --chart-8: #7b8756;
+  --chart-9: #82d2a8;
+  --chart-10: #b83997;
+  --chart-11: #e7da8b;
+  --chart-12: #50a33d;
+  --chart-other: #7b8796;
+  --chart-grid: oklch(0.3 0.07 248);
+  --track: oklch(0.3 0.07 248);
+
+  /* One-way scale, low to high */
+  --heat-1: oklch(0.3 0.085 250);
+  --heat-2: oklch(0.39 0.1 250);
+  --heat-3: oklch(0.48 0.12 250);
+  --heat-4: oklch(0.58 0.13 249);
+  --heat-5: oklch(0.68 0.13 248);
+  --heat-6: oklch(0.79 0.1 246);
+  --heat-7: oklch(0.91 0.05 244);
+
+  /* Two-way scale, below (blue) through the middle to above (gold) */
+  --diverge-1: oklch(0.8 0.11 246);
+  --diverge-2: oklch(0.68 0.125 248);
+  --diverge-3: oklch(0.56 0.11 249);
+  --diverge-4: oklch(0.44 0.075 250);
+  --diverge-5: oklch(0.34 0.01 248);
+  --diverge-6: oklch(0.45 0.065 65);
+  --diverge-7: oklch(0.57 0.1 66);
+  --diverge-8: oklch(0.7 0.125 68);
+  --diverge-9: oklch(0.83 0.125 74);
+
+  /* Log levels, as text on bg or bg-dark */
+  --log-fatal: oklch(0.64 0.21 28);
+  --log-error: oklch(0.72 0.17 30);
+  --log-warn: oklch(0.82 0.15 95);
+  --log-notice: oklch(0.82 0.11 72);
+  --log-info: oklch(0.76 0.13 248);
+  --log-debug: oklch(0.78 0.11 305);
+  --log-trace: oklch(0.76 0.03 248);
+  --log-none: oklch(0.66 0.03 248);
+
+  /* Shape and depth: round, with a soft shadow */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-card: 0 2px 2px rgba(0,0,0,0.2), 0 4px 4px rgba(0,0,0,0.1);
+  --shadow-hover: 0 6px 18px rgba(0,0,0,0.45);
+  --shadow-dialog: 0 14px 40px rgba(0,0,0,0.55);
+}
+[data-theme="colorado-light"] {
+  color-scheme: light;
+  /* Surfaces: page, panel, raised panel, hovered or chosen */
+  --bg-dark: oklch(0.92 0.065 248);
+  --bg: oklch(0.96 0.065 248);
+  --bg-raised: oklch(1 0.065 248);
+  --bg-light: oklch(1 0.065 248);
+  --bg-hover: oklch(0.92 0.065 248);
+  --side: oklch(0.2 0.065 248);
+  --side-text: oklch(0.96 0.1 248);
+
+  /* Lines. Use border-control, which has the most contrast, for inputs and buttons */
+  --border-muted: oklch(0.7 0.13 248);
+  --border: oklch(0.6 0.13 248);
+  --border-control: oklch(0.55 0.13 248);
+  --highlight: oklch(1 0.13 248);
+
+  /* Text: strong, soft, muted. Use heading-small for small panel headings */
+  --text: oklch(0.15 0.13 248);
+  --text-soft: oklch(0.3 0.13 248);
+  --text-muted: oklch(0.4 0.13 248);
+  --heading-small: oklch(0.4 0.13 68);
+  --link: oklch(0.4 0.13 248);
+
+  /* Accents: blue for links and what is active, gold for the focus ring and the mark on the chosen item */
+  --primary: oklch(0.4 0.13 248);
+  --secondary: oklch(0.4 0.13 68);
+  --on-fill: oklch(1 0 0);
+  --toast: oklch(0.76 0.13 68);
+  --on-toast: oklch(0.15 0.065 248);
+
+  /* The one main button on a page */
+  --action: oklch(0.4 0.13 248);
+  --on-action: oklch(1 0 0);
+
+  /* Focus and selection */
+  --focus: oklch(0.4 0.13 68);
+  --select-bg: oklch(0.89 0.06 248);
+  --select-border: oklch(0.4 0.13 248);
+  --select-mark: oklch(0.55 0.13 62);
+  --text-selection: oklch(0.87 0.09 80);
+
+  /* Status. text: words and icons. fill: badges and dots, with on-status on top. soft: panel background, with normal text or the status text on top */
+  --good-text: oklch(0.47 0.13 160);
+  --good-fill: oklch(0.47 0.13 160);
+  --good-soft: oklch(0.93 0.045 165);
+  --good-border: oklch(0.72 0.1 162);
+  --warning-text: oklch(0.48 0.11 85);
+  --warning-fill: oklch(0.48 0.11 85);
+  --warning-soft: oklch(0.94 0.05 90);
+  --warning-border: oklch(0.74 0.11 85);
+  --critical-text: oklch(0.48 0.19 30);
+  --critical-fill: oklch(0.47 0.2 28);
+  --critical-soft: oklch(0.93 0.035 25);
+  --critical-border: oklch(0.72 0.12 25);
+  --info-text: oklch(0.48 0.13 260);
+  --info-fill: oklch(0.5 0.13 260);
+  --info-soft: oklch(0.92 0.035 262);
+  --info-border: oklch(0.72 0.1 260);
+  --neutral-text: oklch(0.45 0.03 248);
+  --neutral-fill: oklch(0.5 0.03 248);
+  --neutral-soft: oklch(0.91 0.015 248);
+  --neutral-border: oklch(0.72 0.03 248);
+  --on-status: oklch(1 0 0);
+
+  /* Shared Breadly names for the same states. On the page itself (bg-dark) words take good: success has only 4.3:1 there */
+  --good: oklch(0.47 0.13 160);
+  --warn: oklch(0.48 0.11 85);
+  --error: oklch(0.48 0.19 30);
+  --critical: oklch(0.47 0.2 28);
+  --success: oklch(0.5 0.13 160);
+  --warning: oklch(0.5 0.13 100);
+  --danger: oklch(0.5 0.13 30);
+  --info: oklch(0.5 0.13 260);
+
+  /* Chart series, in this order: sky, aspen, then the rest. chart-other gathers what is left */
+  --chart-1: #1666aa;
+  --chart-2: #b16512;
+  --chart-3: #52273d;
+  --chart-4: #42878b;
+  --chart-5: #3f0390;
+  --chart-6: #913814;
+  --chart-7: #9c51cc;
+  --chart-8: #16366b;
+  --chart-9: #bd5b7d;
+  --chart-10: #193612;
+  --chart-11: #67772e;
+  --chart-12: #6d0f69;
+  --chart-other: #66727f;
+  --chart-grid: oklch(0.85 0.045 248);
+  --track: oklch(0.85 0.045 248);
+
+  /* One-way scale, low to high */
+  --heat-1: oklch(0.86 0.07 244);
+  --heat-2: oklch(0.77 0.1 246);
+  --heat-3: oklch(0.68 0.125 248);
+  --heat-4: oklch(0.59 0.13 249);
+  --heat-5: oklch(0.5 0.12 250);
+  --heat-6: oklch(0.4 0.1 250);
+  --heat-7: oklch(0.3 0.08 250);
+
+  /* Two-way scale, below (blue) through the middle to above (gold) */
+  --diverge-1: oklch(0.42 0.11 249);
+  --diverge-2: oklch(0.55 0.125 248);
+  --diverge-3: oklch(0.67 0.12 247);
+  --diverge-4: oklch(0.78 0.085 246);
+  --diverge-5: oklch(0.88 0.01 248);
+  --diverge-6: oklch(0.8 0.1 76);
+  --diverge-7: oklch(0.69 0.125 70);
+  --diverge-8: oklch(0.56 0.12 66);
+  --diverge-9: oklch(0.43 0.1 62);
+
+  /* Log levels, as text on bg or bg-dark */
+  --log-fatal: oklch(0.47 0.2 28);
+  --log-error: oklch(0.48 0.19 30);
+  --log-warn: oklch(0.48 0.11 85);
+  --log-notice: oklch(0.4 0.13 68);
+  --log-info: oklch(0.4 0.13 248);
+  --log-debug: oklch(0.45 0.16 305);
+  --log-trace: oklch(0.45 0.03 248);
+  --log-none: oklch(0.48 0.03 248);
+
+  /* Shadows */
+
+  /* Shape and depth: round, with a soft shadow */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-hover: 0 6px 16px rgba(0,0,0,0.12);
+  --shadow-dialog: 0 12px 40px rgba(0,0,0,0.35);
+}
+
+/* On paper, a dark page takes the light values of its theme */
+@media print {
+:root:where(:not([data-theme])), [data-theme="night-shift"] {
+  color-scheme: light;
+  --bg-dark: #d2cde1;
+  --bg: #dedaea;
+  --bg-raised: #ebe8f4;
+  --bg-light: #ebe8f4;
+  --bg-hover: #d1ccdf;
+  --side: #14122a;
+  --side-text: #f1f1ee;
+  --border-muted: #bebace;
+  --border: #a5a1bd;
+  --border-control: #726e95;
+  --highlight: #f4f3f9;
+  --text: #14122a;
+  --text-soft: #37344f;
+  --text-muted: #55526f;
+  --heading-small: #006074;
+  --link: #006074;
+  --primary: #006074;
+  --secondary: #ab1155;
+  --on-fill: #ffffff;
+  --action: #14122a;
+  --on-action: #ffffff;
+  --focus: #14122a;
+  --select-bg: #cde0e8;
+  --select-border: #006074;
+  --select-mark: #ab1155;
+  --text-selection: #f6c6dc;
+  --good-text: #0a6637;
+  --good-fill: #0a7a3f;
+  --good-soft: #d1e5d9;
+  --good-border: #7dbb98;
+  --warning-text: #7a5000;
+  --warning-fill: #8a5a00;
+  --warning-soft: #eee0c1;
+  --warning-border: #cda34e;
+  --critical-text: #a81a2c;
+  --critical-fill: #b3142b;
+  --critical-soft: #eed5d3;
+  --critical-border: #dd8c8a;
+  --info-text: #2354ac;
+  --info-fill: #2456c4;
+  --info-soft: #d4dcee;
+  --info-border: #8fabe0;
+  --neutral-text: #55526f;
+  --neutral-fill: #66637f;
+  --neutral-soft: #cfccda;
+  --neutral-border: #a9a6bf;
+  --on-status: #ffffff;
+  --good: #0a6637;
+  --warn: #7a4f00;
+  --error: #a81a2c;
+  --critical: #af142a;
+  --success: #13653c;
+  --warning: #745200;
+  --danger: #97382f;
+  --info: #32569c;
+  --chart-1: #0a7d9d;
+  --chart-2: #cf3075;
+  --chart-3: #7f62be;
+  --chart-4: #737731;
+  --chart-5: #853941;
+  --chart-6: #ab46c1;
+  --chart-7: #4b4d8e;
+  --chart-8: #4e5d04;
+  --chart-9: #3068f4;
+  --chart-10: #a318a3;
+  --chart-11: #aa5d4e;
+  --chart-12: #6620be;
+  --chart-other: #737088;
+  --chart-grid: #c5c1d4;
+  --track: #c0bcd1;
+  --heat-1: #b3dfeb;
+  --heat-2: #7bcfe4;
+  --heat-3: #3dbbd5;
+  --heat-4: #029bb5;
+  --heat-5: #097b90;
+  --heat-6: #005d6d;
+  --heat-7: #00404c;
+  --diverge-1: #056374;
+  --diverge-2: #288498;
+  --diverge-3: #5da4b6;
+  --diverge-4: #8bc6d4;
+  --diverge-5: #d0ceda;
+  --diverge-6: #f29fb2;
+  --diverge-7: #dd7790;
+  --diverge-8: #c74c70;
+  --diverge-9: #af0e52;
+  --log-fatal: #af142a;
+  --log-error: #a81a2c;
+  --log-warn: #7a5000;
+  --log-notice: #006074;
+  --log-info: #2354ac;
+  --log-debug: #6620be;
+  --log-trace: #55526f;
+  --log-none: #58556d;
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 6px;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-dialog: 0 12px 40px rgba(20,18,42,0.25);
+}
+[data-theme="colorado"] {
+  color-scheme: light;
+  --bg-dark: oklch(0.92 0.065 248);
+  --bg: oklch(0.96 0.065 248);
+  --bg-raised: oklch(1 0.065 248);
+  --bg-light: oklch(1 0.065 248);
+  --bg-hover: oklch(0.92 0.065 248);
+  --side: oklch(0.2 0.065 248);
+  --side-text: oklch(0.96 0.1 248);
+  --border-muted: oklch(0.7 0.13 248);
+  --border: oklch(0.6 0.13 248);
+  --border-control: oklch(0.55 0.13 248);
+  --highlight: oklch(1 0.13 248);
+  --text: oklch(0.15 0.13 248);
+  --text-soft: oklch(0.3 0.13 248);
+  --text-muted: oklch(0.4 0.13 248);
+  --heading-small: oklch(0.4 0.13 68);
+  --link: oklch(0.4 0.13 248);
+  --primary: oklch(0.4 0.13 248);
+  --secondary: oklch(0.4 0.13 68);
+  --on-fill: oklch(1 0 0);
+  --toast: oklch(0.76 0.13 68);
+  --on-toast: oklch(0.15 0.065 248);
+  --action: oklch(0.4 0.13 248);
+  --on-action: oklch(1 0 0);
+  --focus: oklch(0.4 0.13 68);
+  --select-bg: oklch(0.89 0.06 248);
+  --select-border: oklch(0.4 0.13 248);
+  --select-mark: oklch(0.55 0.13 62);
+  --text-selection: oklch(0.87 0.09 80);
+  --good-text: oklch(0.47 0.13 160);
+  --good-fill: oklch(0.47 0.13 160);
+  --good-soft: oklch(0.93 0.045 165);
+  --good-border: oklch(0.72 0.1 162);
+  --warning-text: oklch(0.48 0.11 85);
+  --warning-fill: oklch(0.48 0.11 85);
+  --warning-soft: oklch(0.94 0.05 90);
+  --warning-border: oklch(0.74 0.11 85);
+  --critical-text: oklch(0.48 0.19 30);
+  --critical-fill: oklch(0.47 0.2 28);
+  --critical-soft: oklch(0.93 0.035 25);
+  --critical-border: oklch(0.72 0.12 25);
+  --info-text: oklch(0.48 0.13 260);
+  --info-fill: oklch(0.5 0.13 260);
+  --info-soft: oklch(0.92 0.035 262);
+  --info-border: oklch(0.72 0.1 260);
+  --neutral-text: oklch(0.45 0.03 248);
+  --neutral-fill: oklch(0.5 0.03 248);
+  --neutral-soft: oklch(0.91 0.015 248);
+  --neutral-border: oklch(0.72 0.03 248);
+  --on-status: oklch(1 0 0);
+  --good: oklch(0.47 0.13 160);
+  --warn: oklch(0.48 0.11 85);
+  --error: oklch(0.48 0.19 30);
+  --critical: oklch(0.47 0.2 28);
+  --success: oklch(0.5 0.13 160);
+  --warning: oklch(0.5 0.13 100);
+  --danger: oklch(0.5 0.13 30);
+  --info: oklch(0.5 0.13 260);
+  --chart-1: #1666aa;
+  --chart-2: #b16512;
+  --chart-3: #52273d;
+  --chart-4: #42878b;
+  --chart-5: #3f0390;
+  --chart-6: #913814;
+  --chart-7: #9c51cc;
+  --chart-8: #16366b;
+  --chart-9: #bd5b7d;
+  --chart-10: #193612;
+  --chart-11: #67772e;
+  --chart-12: #6d0f69;
+  --chart-other: #66727f;
+  --chart-grid: oklch(0.85 0.045 248);
+  --track: oklch(0.85 0.045 248);
+  --heat-1: oklch(0.86 0.07 244);
+  --heat-2: oklch(0.77 0.1 246);
+  --heat-3: oklch(0.68 0.125 248);
+  --heat-4: oklch(0.59 0.13 249);
+  --heat-5: oklch(0.5 0.12 250);
+  --heat-6: oklch(0.4 0.1 250);
+  --heat-7: oklch(0.3 0.08 250);
+  --diverge-1: oklch(0.42 0.11 249);
+  --diverge-2: oklch(0.55 0.125 248);
+  --diverge-3: oklch(0.67 0.12 247);
+  --diverge-4: oklch(0.78 0.085 246);
+  --diverge-5: oklch(0.88 0.01 248);
+  --diverge-6: oklch(0.8 0.1 76);
+  --diverge-7: oklch(0.69 0.125 70);
+  --diverge-8: oklch(0.56 0.12 66);
+  --diverge-9: oklch(0.43 0.1 62);
+  --log-fatal: oklch(0.47 0.2 28);
+  --log-error: oklch(0.48 0.19 30);
+  --log-warn: oklch(0.48 0.11 85);
+  --log-notice: oklch(0.4 0.13 68);
+  --log-info: oklch(0.4 0.13 248);
+  --log-debug: oklch(0.45 0.16 305);
+  --log-trace: oklch(0.45 0.03 248);
+  --log-none: oklch(0.48 0.03 248);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-hover: 0 6px 16px rgba(0,0,0,0.12);
+  --shadow-dialog: 0 12px 40px rgba(0,0,0,0.35);
+}
+[data-theme="forest-dark"], [data-theme="dark"] {
+  color-scheme: light;
+  --bg-dark: oklch(0.92 0.02 172);
+  --bg: oklch(0.96 0.02 172);
+  --bg-light: oklch(1 0 172);
+  --text: oklch(0.15 0.04 172);
+  --text-muted: oklch(0.4 0.04 172);
+  --highlight: oklch(1 0 172);
+  --border: oklch(0.6 0.04 172);
+  --border-muted: oklch(0.7 0.04 172);
+  --border-control: var(--border);
+  --primary: oklch(0.4 0.1 172);
+  --secondary: oklch(0.4 0.1 352);
+  --on-fill: oklch(1 0 172);
+  --danger: oklch(0.5 0.05 30);
+  --warning: oklch(0.5 0.05 100);
+  --success: oklch(0.5 0.05 160);
+  --info: oklch(0.5 0.05 260);
+  --critical: oklch(0.47 0.2 28);
+  --error: oklch(0.48 0.19 30);
+  --warn: oklch(0.48 0.11 85);
+  --good: oklch(0.47 0.13 160);
+  --chart-1: #00917f;
+  --chart-2: #9c7310;
+  --chart-3: #3f6fd0;
+  --chart-4: #c25f86;
+  --chart-5: #4f8f2f;
+  --side: #0f241e;
+  --side-text: oklch(0.96 0.04 172);
+  --toast: #e0a55e;
+  --on-toast: #2e1708;
+  --wood-light: #9a6632;
+  --wood-dark: #774720;
+  --bark: #44200f;
+  --cream: #ffefcf;
+  --ketchup: #e32a22;
+  --forest-glow: #7d9560;
+  --forest: #33573f;
+  --forest-edge: #24422f;
+  --action: var(--primary);
+  --on-action: var(--on-fill);
+  --police: #5b97ff;
+  --fire: #ff5a4a;
+  --ambulance: #ffc043;
+  --command: #c9a2ff;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-hover: 0 6px 16px rgba(0,0,0,0.12);
+  --shadow-dialog: 0 12px 40px rgba(0,0,0,0.35);
+}
+}
+
 /* Breadly Studios components. Every color, size and time comes from the tokens. */
-.br-page{margin:0;background:var(--bg-dark);color:var(--text);font:400 16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+.br-page{margin:0;background:var(--bg-dark);color:var(--text);font:400 1rem/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+.br-page{overflow-wrap:break-word}
 .br-page *{box-sizing:border-box}
 .br-page :focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
 .br-muted{color:var(--text-muted)}
 .br-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 
-.br-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:40px;padding:var(--space-8) var(--space-16);border:1px solid var(--border-control);border-radius:var(--radius-md);background:var(--bg-light);color:var(--text);font:700 15px/1.2 var(--font-sans);cursor:pointer;transition:border-color var(--time-fast) var(--ease-standard),background-color var(--time-fast) var(--ease-standard),transform var(--time-press) var(--ease-standard)}
-.br-btn:hover{border-color:var(--primary)}
-.br-btn:active{transform:scale(.97)}
+.br-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:40px;padding:var(--space-8) var(--space-16);border:1px solid var(--border-control);border-radius:var(--radius-md);background:var(--bg-light);color:var(--text);font:700 .9375rem/1.2 var(--font-sans);cursor:pointer;transition:border-color var(--time-fast) var(--ease-standard),background-color var(--time-fast) var(--ease-standard),transform var(--time-press) var(--ease-standard)}
+.br-btn:hover:where(:not(:disabled)){border-color:var(--primary)}
+.br-btn:active:where(:not(:disabled)){background:color-mix(in oklab,var(--bg-light) 85%,var(--text));transform:scale(.97)}
 .br-btn.main{background:var(--action);border-color:var(--action);color:var(--on-action)}
-.br-btn.main:hover{background:color-mix(in oklab,var(--action) 88%,var(--text))}
-.br-btn.soft{border-color:color-mix(in oklab,var(--primary) 14%,var(--bg));background:color-mix(in oklab,var(--primary) 14%,var(--bg));color:var(--primary)}
-.br-btn.soft:hover{border-color:var(--primary)}
+.br-btn.main:hover:where(:not(:disabled)){background:color-mix(in oklab,var(--action) 88%,var(--text))}
+.br-btn.main:active:where(:not(:disabled)){background:color-mix(in oklab,var(--action) 78%,var(--bg))}
+.br-btn.soft{--tint:14%;border-color:color-mix(in oklab,var(--primary) var(--tint),var(--bg));background:color-mix(in oklab,var(--primary) var(--tint),var(--bg));color:var(--primary)}
+.br-btn.soft:hover:where(:not(:disabled)){border-color:var(--primary)}
+.br-btn.soft:active:where(:not(:disabled)){background:var(--bg-light)}
 .br-btn.danger{border-color:var(--error);background:var(--bg);color:var(--error)}
-.br-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.br-btn.danger:hover:where(:not(:disabled)){background:color-mix(in oklab,var(--error) 10%,var(--bg))}
+.br-btn.danger:active:where(:not(:disabled)){background:color-mix(in oklab,var(--error) 12%,var(--bg))}
+.br-btn:disabled{opacity:.5;cursor:not-allowed}
+/* Busy: an open ring that turns, and a word such as "Saving…". It stands still with reduced motion. */
+.br-btn[aria-busy="true"]{cursor:progress;pointer-events:none}
+.br-btn[aria-busy="true"]>.br-icon{display:none}
+.br-btn[aria-busy="true"]::before,.br-field[aria-busy="true"] .help::before{content:"";flex:none;box-sizing:border-box;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:br-turn 1.2s linear infinite}
+@keyframes br-turn{to{transform:rotate(1turn)}}
 @media (pointer:coarse){.br-btn{min-height:48px}}
 
 .br-card{display:block;background:var(--bg);border:1px solid var(--border-muted);border-top-color:var(--highlight);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:var(--space-16);color:var(--text);text-decoration:none}
-.br-card h3{margin:0;font:700 16px/1.35 var(--font-sans)}
-.br-card p{margin:var(--space-4) 0 0;color:var(--text-muted);font-size:14px;line-height:1.45}
+/* Inside a grid or a flex row, only "anywhere" lets a long name make its box narrower. A table keeps whole words,
+   except in cells with the class "name". */
+.br-card,.br-notice{overflow-wrap:anywhere}
+.br-card h3{margin:0;font:700 1rem/1.35 var(--font-sans)}
+.br-card p{margin:var(--space-4) 0 0;color:var(--text-muted);font-size:.875rem;line-height:1.45}
 a.br-card{transition:transform .3s var(--ease-lift),box-shadow .3s,background-color var(--time-fast)}
 a.br-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);background:var(--bg-light)}
 
 .br-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--space-16) var(--space-24);margin:0}
 .br-stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
-.br-stats dt{color:var(--text-muted);font-size:13px;line-height:1.35}
-.br-stats dd{margin:0;font:700 26px/1.25 var(--font-sans)}
+.br-stats dt{color:var(--text-muted);font-size:.8125rem;line-height:1.35}
+.br-stats dd{margin:0;font:700 1.625rem/1.25 var(--font-sans)}
 
-.br-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
+.br-table{overflow-wrap:break-word;width:100%;border-collapse:collapse;font-size:.875rem;line-height:1.45}
 .br-table th,.br-table td{text-align:left;padding:var(--space-8) var(--space-12);border-bottom:1px solid var(--border-muted)}
 .br-table th{color:var(--text-muted);font-weight:700}
 .br-table tbody tr:hover{background:var(--bg-light)}
 .br-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.br-table .name{overflow-wrap:anywhere}
 
-.br-status{display:inline-flex;align-items:center;gap:var(--space-8);font-size:14px;line-height:1.35}
+.br-status{display:inline-flex;align-items:center;gap:var(--space-8);font-size:.875rem;line-height:1.35}
 .br-status i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;flex:none}
 .br-status svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .br-status.good i{color:var(--good);background:color-mix(in oklab,var(--good) 18%,var(--bg))}
@@ -453,36 +1000,47 @@ a.br-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);backgr
 .br-status.critical{font-weight:700}
 .br-status.unknown i{color:var(--text-muted);background:var(--bg-light)}
 
-.br-notice{display:flex;align-items:center;gap:var(--space-12);padding:var(--space-12) var(--space-16);border:1px solid color-mix(in oklab,var(--tone) 55%,var(--bg));border-radius:var(--radius-md);background:color-mix(in oklab,var(--tone) 14%,var(--bg));font-size:15px;line-height:1.45}
+.br-notice{display:flex;align-items:center;gap:var(--space-12);padding:var(--space-12) var(--space-16);border:1px solid color-mix(in oklab,var(--tone) 55%,var(--bg));border-radius:var(--radius-md);background:color-mix(in oklab,var(--tone) 14%,var(--bg));font-size:.9375rem;line-height:1.45}
 .br-notice .br-icon{color:var(--tone)}
 .br-notice.danger{--tone:var(--danger)}.br-notice.warning{--tone:var(--warning)}.br-notice.success{--tone:var(--success)}.br-notice.info{--tone:var(--info)}
 
 .br-side{display:flex;flex-direction:column;gap:var(--space-4);width:248px;padding:var(--space-12);background:var(--side);color:var(--side-text)}
-.br-side a{display:flex;align-items:center;gap:var(--space-12);min-height:40px;padding:var(--space-8) var(--space-12);border-radius:var(--radius-md);color:inherit;text-decoration:none;font-size:15px;line-height:1.35}
+.br-side a{display:flex;align-items:center;gap:var(--space-12);min-height:40px;padding:var(--space-8) var(--space-12);border-radius:var(--radius-md);color:inherit;text-decoration:none;font-size:.9375rem;line-height:1.35}
 .br-side a:hover{background:color-mix(in oklab,var(--side-text) 9%,var(--side))}
 .br-side a[aria-current]{background:var(--toast);color:var(--on-toast);font-weight:700}
-.br-side .studio{display:flex;align-items:center;gap:var(--space-8);margin-top:var(--space-24);font-size:13px}
+.br-side .studio{display:flex;align-items:center;gap:var(--space-8);margin-top:var(--space-24);font-size:.8125rem}
 .br-side .studio img{width:28px;height:28px}
 
 .br-tabs{display:flex;gap:var(--space-24);border-bottom:1px solid var(--border-muted)}
-.br-tabs a{display:flex;align-items:center;min-height:44px;color:var(--text-muted);font-weight:700;font-size:15px;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.br-tabs a{display:flex;align-items:center;min-height:44px;color:var(--text-muted);font-weight:700;font-size:.9375rem;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
 .br-tabs a:hover{color:var(--text)}
 .br-tabs a[aria-current]{color:var(--text);border-color:var(--primary)}
 .br-segmented{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border-control);border-radius:var(--radius-md);background:var(--bg)}
-.br-segmented button{min-height:36px;padding:var(--space-4) var(--space-16);border:0;border-radius:var(--radius-sm);background:none;color:var(--text-muted);font:400 15px/1.2 var(--font-sans);cursor:pointer}
+.br-segmented button{min-height:36px;padding:var(--space-4) var(--space-16);border:0;border-radius:var(--radius-sm);background:none;color:var(--text-muted);font:400 .9375rem/1.2 var(--font-sans);cursor:pointer}
+.br-segmented button:hover:where(:not(:disabled)){background:var(--bg-light);color:var(--text)}
+.br-segmented button:disabled{opacity:.5;cursor:not-allowed}
 .br-segmented button[aria-pressed="true"]{background:color-mix(in oklab,var(--primary) 20%,var(--bg));color:var(--text);font-weight:700}
+@media (pointer:coarse){.br-segmented button{min-height:44px}}
 
-.br-field{display:grid;gap:var(--space-4);font-size:14px;color:var(--text-muted)}
-.br-field input,.br-field select{min-height:44px;width:100%;padding:var(--space-8) var(--space-12);border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font:400 16px/1.4 var(--font-sans)}
-.br-field input::placeholder{color:var(--text-muted);opacity:1}
-.br-field .help{font-size:13px}
-.br-field.bad input{border-color:var(--error)}
+.br-field{display:grid;gap:var(--space-4);font-size:.875rem;color:var(--text-muted)}
+.br-field :is(input,select,textarea){min-height:44px;width:100%;padding:var(--space-8) var(--space-12);border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font:400 1rem/1.4 var(--font-sans)}
+.br-field textarea{min-height:88px;resize:vertical}
+.br-field ::placeholder{color:var(--text-muted);opacity:1}
+.br-field :is(input,select,textarea):hover:where(:not(:disabled)){border-color:var(--primary)}
+.br-field :is(input,select,textarea):disabled{border-style:dashed;border-color:var(--border-control);background:none;color:var(--text-muted);opacity:1;cursor:not-allowed}
+.br-field .help{font-size:.8125rem}
+/* The sign has a place of its own, so that words with a link or bold text in them still flow as one text */
+.br-field.bad .help,.br-field[aria-busy="true"] .help{position:relative;padding-left:calc(1.125rem + var(--space-8))}
+.br-field.bad .help::before,.br-field[aria-busy="true"] .help::before{position:absolute;left:0;top:0}
+.br-field.bad :is(input,select,textarea){border-color:var(--error);box-shadow:inset 0 0 0 1px var(--error)}
 .br-field.bad .help{color:var(--error)}
+/* A sign beside the words, so that the error does not rely on red */
+.br-field.bad .help::before{content:"!" / "";box-sizing:border-box;width:1.125rem;height:1.125rem;border:1.75px solid currentColor;border-radius:50%;font:700 .75rem/1.05rem var(--font-sans);text-align:center}
 
-.br-empty{display:grid;justify-items:center;gap:var(--space-8);padding:var(--space-32) var(--space-16);border:1px dashed var(--border-control);border-radius:var(--radius-lg);text-align:center;color:var(--text-muted);font-size:15px}
+.br-empty{display:grid;justify-items:center;gap:var(--space-8);padding:var(--space-32) var(--space-16);border:1px dashed var(--border-control);border-radius:var(--radius-lg);text-align:center;color:var(--text-muted);font-size:.9375rem}
 .br-empty strong{color:var(--text)}
 
-.br-sign{display:inline-flex;align-items:center;gap:10px;padding:6px 24px 6px 6px;border:2px solid var(--bark);border-radius:11px;color:var(--cream);font:700 22px/1 var(--font-sans);text-shadow:0 2px 0 var(--bark);box-shadow:inset 0 1px 0 rgba(255,226,176,.35),0 2px 6px rgba(0,0,0,.35);background:radial-gradient(circle at calc(100% - 7px) 7px,#2a2c31 2px,transparent 2.6px),radial-gradient(circle at calc(100% - 7px) calc(100% - 7px),#2a2c31 2px,transparent 2.6px),repeating-linear-gradient(1.5deg,rgba(50,22,6,.2) 0 1px,transparent 1px 4px,rgba(255,220,160,.05) 4px 5px,transparent 5px 9px),linear-gradient(var(--wood-light),var(--wood-dark))}
+.br-sign{display:inline-flex;align-items:center;gap:10px;padding:6px 24px 6px 6px;border:2px solid var(--bark);border-radius:11px;color:var(--cream);font:700 1.375rem/1 var(--font-sans);text-shadow:0 2px 0 var(--bark);box-shadow:inset 0 1px 0 rgba(255,226,176,.35),0 2px 6px rgba(0,0,0,.35);background:radial-gradient(circle at calc(100% - 7px) 7px,#2a2c31 2px,transparent 2.6px),radial-gradient(circle at calc(100% - 7px) calc(100% - 7px),#2a2c31 2px,transparent 2.6px),repeating-linear-gradient(1.5deg,rgba(50,22,6,.2) 0 1px,transparent 1px 4px,rgba(255,220,160,.05) 4px 5px,transparent 5px 9px),linear-gradient(var(--wood-light),var(--wood-dark))}
 .br-sign img{width:36px;height:36px}
 .br-forest{position:relative;background:radial-gradient(circle at 50% 42%,var(--forest-glow),var(--forest) 60%,var(--forest-edge));overflow:hidden}
 .br-forest .trees{position:absolute;inset:auto 0 0;width:100%;height:55%;object-fit:cover;object-position:bottom}
@@ -499,22 +1057,47 @@ a.br-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);backgr
 :is([data-theme^="night-shift"],:where(:root:not([data-theme]))) a.br-card:hover{transform:none;border-color:var(--primary)}
 :is([data-theme="night-shift"],:where(:root:not([data-theme]))) .br-side a[aria-current]{background:#252147;color:var(--side-text);box-shadow:inset 0 0 0 1px var(--primary),inset 4px 0 var(--secondary)}
 [data-theme="night-shift-light"] .br-side a[aria-current]{background:#322d5c;color:var(--side-text);box-shadow:inset 0 0 0 1px #18c8e8,inset 4px 0 #ff3d8b}
+/* The menu is dark in the light themes too, so the ring takes the color of the menu's text */
+:is([data-theme="night-shift-light"],[data-theme="forest-light"],[data-theme="light"],[data-theme="colorado-light"]) .br-side :focus-visible{outline-color:var(--side-text)}
+/* A lighter tint, because the light panel leaves the cyan text less contrast */
+[data-theme="night-shift-light"] .br-btn.soft{--tint:10%}
+/* The main button has the color of the text here, so mixing it with the text would show nothing */
+:is([data-theme^="night-shift"],:where(:root:not([data-theme]))) .br-btn.main:hover:where(:not(:disabled)){background:color-mix(in oklab,var(--action) 85%,var(--bg))}
+:is([data-theme^="night-shift"],:where(:root:not([data-theme]))) .br-btn.main:active:where(:not(:disabled)){background:color-mix(in oklab,var(--action) 78%,var(--bg))}
 .br-split{text-shadow:-2px 0 rgba(255,61,139,.82),2px 0 rgba(24,200,232,.82)}
 
-@media (prefers-reduced-motion:reduce){.br-page *{transition:none!important;animation:none!important}a.br-card:hover,.br-btn:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.br-page *{transition:none!important;animation:none!important}.br-btn::before,.br-field .help::before{animation:none!important}a.br-card:hover,.br-btn:active{transform:none}}
 
-/* The scenery behind a page: a city across a lake for Night Shift, the pines for Breadly Forest, and a sky
-   from the top of the page to its foot. The city and the pines have room of their own under the content, so
-   only the sky and its small stars are ever behind text. The city is pixel art: one pixel of it is
-   --backdrop-pixel on the page, a whole number so that all of them are equally large. */
+/* The scenery behind a page: a city across a lake for Night Shift, the pines for Breadly Forest, mountains
+   for Colorado, and a sky from the top of the page to its foot. They have room of their own under the
+   content, so only the sky and its small stars are ever behind text. The city is pixel art: one pixel of it
+   is --backdrop-pixel on the page, a whole number so that all of them are equally large. */
 .br-backdrop{--backdrop-pixel:2px;--backdrop-height:calc(var(--backdrop-pixel)*160);box-sizing:border-box;min-height:100vh;padding-bottom:var(--backdrop-height);background-color:var(--bg-dark);image-rendering:pixelated}
 /* Only the scenery has hard pixels, not the pictures on the page. */
 :where(.br-backdrop)>*{image-rendering:auto}
 @media (max-height:560px){.br-backdrop{--backdrop-pixel:1px}}
 @media (min-height:1240px) and (min-width:1200px){.br-backdrop{--backdrop-pixel:3px}}
 @media (min-height:1900px) and (min-width:1200px){.br-backdrop{--backdrop-pixel:4px}}
-.br-backdrop{background:url(images/backdrop-night-shift.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space.png) top/calc(var(--backdrop-pixel)*1280) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.12 + var(--backdrop-pixel)*-9.12)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.24 + var(--backdrop-pixel)*-6.24)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.36 + var(--backdrop-pixel)*-3.36)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.48 + var(--backdrop-pixel)*-0.48)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-5.png) 0 calc((100% - var(--backdrop-height))*0.6 + var(--backdrop-pixel)*2.4)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-6.png) 0 calc((100% - var(--backdrop-height))*0.72 + var(--backdrop-pixel)*5.28)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-7.png) 0 calc((100% - var(--backdrop-height))*0.84 + var(--backdrop-pixel)*8.16)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-8.png) 0 calc((100% - var(--backdrop-height))*0.95 + var(--backdrop-pixel)*10.8)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#030208 0 calc((100% - var(--backdrop-height))*0.12),#05040f calc((100% - var(--backdrop-height))*0.12) calc((100% - var(--backdrop-height))*0.24),#080617 calc((100% - var(--backdrop-height))*0.24) calc((100% - var(--backdrop-height))*0.36),#0b081f calc((100% - var(--backdrop-height))*0.36) calc((100% - var(--backdrop-height))*0.48),#0e0a27 calc((100% - var(--backdrop-height))*0.48) calc((100% - var(--backdrop-height))*0.6),#110d2f calc((100% - var(--backdrop-height))*0.6) calc((100% - var(--backdrop-height))*0.72),#140f36 calc((100% - var(--backdrop-height))*0.72) calc((100% - var(--backdrop-height))*0.84),#17113d calc((100% - var(--backdrop-height))*0.84) calc((100% - var(--backdrop-height))*0.95),#1b1345 calc((100% - var(--backdrop-height))*0.95) 100%) 0 0/auto no-repeat var(--bg-dark)}
-[data-theme="night-shift-light"] .br-backdrop,.br-backdrop[data-theme="night-shift-light"]{background:url(images/backdrop-night-shift-light.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space-light.png) top/calc(var(--backdrop-pixel)*1280) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-light-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.22 + var(--backdrop-pixel)*-6.72)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.45 + var(--backdrop-pixel)*-1.2)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.68 + var(--backdrop-pixel)*4.32)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.92 + var(--backdrop-pixel)*10.08)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#c8d3f0 0 calc((100% - var(--backdrop-height))*0.22),#cacff0 calc((100% - var(--backdrop-height))*0.22) calc((100% - var(--backdrop-height))*0.45),#cccdef calc((100% - var(--backdrop-height))*0.45) calc((100% - var(--backdrop-height))*0.68),#cfcaed calc((100% - var(--backdrop-height))*0.68) calc((100% - var(--backdrop-height))*0.92),#d2c7ea calc((100% - var(--backdrop-height))*0.92) 100%) 0 0/auto no-repeat var(--bg-dark)}
-[data-theme="forest-dark"] .br-backdrop,.br-backdrop[data-theme="forest-dark"],[data-theme="dark"] .br-backdrop,.br-backdrop[data-theme="dark"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-dark.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#000403 0%,#05110c 40%,#0b1c15 75%,#1a3022 100%) 0 0/auto no-repeat var(--bg-dark)}
-[data-theme="forest-light"] .br-backdrop,.br-backdrop[data-theme="forest-light"],[data-theme="light"] .br-backdrop,.br-backdrop[data-theme="light"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-light.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#dcece6 0%,#d8e9e3 55%,#cfe1d5 80%,#bfd6bf 100%) 0 0/auto no-repeat var(--bg-dark)}
+.br-backdrop{background:url(images/backdrop-night-shift.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space.png) top/var(--br-still-space,calc(var(--backdrop-pixel)*1280)) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.12 + var(--backdrop-pixel)*-9.12)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.24 + var(--backdrop-pixel)*-6.24)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.36 + var(--backdrop-pixel)*-3.36)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.48 + var(--backdrop-pixel)*-0.48)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-5.png) 0 calc((100% - var(--backdrop-height))*0.6 + var(--backdrop-pixel)*2.4)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-6.png) 0 calc((100% - var(--backdrop-height))*0.72 + var(--backdrop-pixel)*5.28)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-7.png) 0 calc((100% - var(--backdrop-height))*0.84 + var(--backdrop-pixel)*8.16)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-sky-8.png) 0 calc((100% - var(--backdrop-height))*0.95 + var(--backdrop-pixel)*10.8)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#030208 0 calc((100% - var(--backdrop-height))*0.12),#05040f calc((100% - var(--backdrop-height))*0.12) calc((100% - var(--backdrop-height))*0.24),#080617 calc((100% - var(--backdrop-height))*0.24) calc((100% - var(--backdrop-height))*0.36),#0b081f calc((100% - var(--backdrop-height))*0.36) calc((100% - var(--backdrop-height))*0.48),#0e0a27 calc((100% - var(--backdrop-height))*0.48) calc((100% - var(--backdrop-height))*0.6),#110d2f calc((100% - var(--backdrop-height))*0.6) calc((100% - var(--backdrop-height))*0.72),#140f36 calc((100% - var(--backdrop-height))*0.72) calc((100% - var(--backdrop-height))*0.84),#17113d calc((100% - var(--backdrop-height))*0.84) calc((100% - var(--backdrop-height))*0.95),#1b1345 calc((100% - var(--backdrop-height))*0.95) 100%) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="night-shift-light"] .br-backdrop,.br-backdrop[data-theme="night-shift-light"]{background:url(images/backdrop-night-shift-light.png) bottom/auto var(--backdrop-height) repeat-x,url(images/space-light.png) top/var(--br-still-space,calc(var(--backdrop-pixel)*1280)) auto repeat-x,url(images/stars-1.png) top/calc(var(--backdrop-pixel)*551) auto repeat,url(images/stars-2.png) top/calc(var(--backdrop-pixel)*755) auto repeat,url(images/night-shift-light-sky-1.png) 0 calc((100% - var(--backdrop-height))*0.22 + var(--backdrop-pixel)*-6.72)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-2.png) 0 calc((100% - var(--backdrop-height))*0.45 + var(--backdrop-pixel)*-1.2)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-3.png) 0 calc((100% - var(--backdrop-height))*0.68 + var(--backdrop-pixel)*4.32)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,url(images/night-shift-light-sky-4.png) 0 calc((100% - var(--backdrop-height))*0.92 + var(--backdrop-pixel)*10.08)/calc(var(--backdrop-pixel)*4) calc(var(--backdrop-pixel)*24) repeat-x,linear-gradient(#c8d3f0 0 calc((100% - var(--backdrop-height))*0.22),#cacff0 calc((100% - var(--backdrop-height))*0.22) calc((100% - var(--backdrop-height))*0.45),#cccdef calc((100% - var(--backdrop-height))*0.45) calc((100% - var(--backdrop-height))*0.68),#d0cbed calc((100% - var(--backdrop-height))*0.68) calc((100% - var(--backdrop-height))*0.92),#d5caeb calc((100% - var(--backdrop-height))*0.92) 100%) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="forest-dark"] .br-backdrop,.br-backdrop[data-theme="forest-dark"],[data-theme="dark"] .br-backdrop,.br-backdrop[data-theme="dark"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-dark.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#000403 calc((100% - var(--backdrop-height))*0),#05110c calc((100% - var(--backdrop-height))*0.53),#0b1b14 calc((100% - var(--backdrop-height))*1),#1a3022) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="forest-light"] .br-backdrop,.br-backdrop[data-theme="forest-light"],[data-theme="light"] .br-backdrop,.br-backdrop[data-theme="light"]{--backdrop-height:clamp(140px,24vh,270px);background:url(images/backdrop-forest-light.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#dcece6 calc((100% - var(--backdrop-height))*0),#d8e9e3 calc((100% - var(--backdrop-height))*0.72),#d6e8de calc((100% - var(--backdrop-height))*1),#bfd6bf) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="colorado"] .br-backdrop,.br-backdrop[data-theme="colorado"]{--backdrop-height:clamp(190px,36vh,400px);background:url(images/backdrop-colorado.svg) bottom/auto var(--backdrop-height) repeat-x,url(images/colorado-stars.svg) top/auto repeat,linear-gradient(#000413 calc((100% - var(--backdrop-height))*0),#00102a calc((100% - var(--backdrop-height))*0.45),#032443 calc((100% - var(--backdrop-height))*1),#16304f calc(100% - var(--backdrop-height)*0.82),#4a4450 calc(100% - var(--backdrop-height)*0.64),#a0673f calc(100% - var(--backdrop-height)*0.46),#d08f4c calc(100% - var(--backdrop-height)*0.36)) 0 0/auto no-repeat var(--bg-dark)}
+[data-theme="colorado-light"] .br-backdrop,.br-backdrop[data-theme="colorado-light"]{--backdrop-height:clamp(190px,36vh,400px);background:url(images/backdrop-colorado-light.svg) bottom/auto var(--backdrop-height) repeat-x,linear-gradient(#d6ebfd calc((100% - var(--backdrop-height))*0),#deeefc calc((100% - var(--backdrop-height))*0.6),#e7f2fc calc((100% - var(--backdrop-height))*1),#eef1f1 calc(100% - var(--backdrop-height)*0.78),#fbe9c8 calc(100% - var(--backdrop-height)*0.58),#ffdda6 calc(100% - var(--backdrop-height)*0.4)) 0 0/auto no-repeat var(--bg-dark)}
+/* The same scenery, alive: put <div class="br-living" aria-hidden="true"></div> first into the element with
+   br-backdrop, and load breadly-living.js. All parts are a few pixels large. None has a CSS animation,
+   because a browser works on every frame of one, also while it holds still. Nor has any will-change, as with
+   layers of their own below it, browsers draw all text on the page less sharply. */
+.br-living{display:none}
+@media screen and (prefers-reduced-motion:no-preference){
+.br-backdrop:has(>.br-living){position:relative;isolation:isolate}
+.br-backdrop:not([data-theme="forest-dark"],[data-theme="forest-dark"] *,[data-theme="dark"],[data-theme="dark"] *,[data-theme="forest-light"],[data-theme="forest-light"] *,[data-theme="light"],[data-theme="light"] *,[data-theme="colorado"],[data-theme="colorado"] *,[data-theme="colorado-light"],[data-theme="colorado-light"] *)>.br-living{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;contain:strict;pointer-events:none;image-rendering:pixelated}
+.br-living>i{position:absolute;width:var(--backdrop-pixel);height:var(--backdrop-pixel);opacity:0}
+.br-living-star{background:currentColor;box-shadow:var(--backdrop-pixel) 0 color-mix(in srgb,currentColor 40%,transparent),calc(var(--backdrop-pixel)*-1) 0 color-mix(in srgb,currentColor 40%,transparent),0 var(--backdrop-pixel) color-mix(in srgb,currentColor 40%,transparent),0 calc(var(--backdrop-pixel)*-1) color-mix(in srgb,currentColor 40%,transparent)}
+.br-living>.br-living-glint{width:calc(var(--backdrop-pixel)*6);background:#e7a9dc}
+.br-living-window{--br-night:transparent;--br-day:transparent;background:var(--br-night)}
+.br-living>.br-living-meteor{width:calc(var(--backdrop-pixel)*40);height:calc(var(--backdrop-pixel)*14);background:url(images/meteor.png) 0 0/100% 100%}
+:is([data-theme="night-shift-light"] .br-backdrop,.br-backdrop[data-theme="night-shift-light"])>.br-living>.br-living-window{background:var(--br-day)}
+:is([data-theme="night-shift-light"] .br-backdrop,.br-backdrop[data-theme="night-shift-light"])>.br-living>.br-living-glint{background:#fff}
+}
 @media print{.br-backdrop.br-backdrop{background:none;padding-bottom:0}}
